@@ -34,6 +34,7 @@
   const sync = () => { snd.textContent = a.muted ? 'Sound off' : 'Sound on'; trk.textContent = 'Track: ' + (a.track === 'saloon' ? 'Saloon' : 'Showdown'); };
   snd.onclick = () => { a.init(); a.setMuted(!a.muted); sync(); snd.blur(); };
   trk.onclick = () => { a.init(); a.setTrack(a.track === 'saloon' ? 'showdown' : 'saloon'); sync(); trk.blur(); };
+  for (const btn of [snd, trk]) btn.addEventListener('mousedown', (e) => e.preventDefault());   // buttons never steal Space from the game
   sync();
 </script>
 </body>

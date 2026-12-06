@@ -559,15 +559,19 @@ function updatePlayer(dt, canAct, k) {
   let dir = 0; if (input.left) dir -= 1; if (input.right) dir += 1;
   if (dir) player.face = dir;
   // momentum: quick to get going, a short skid when you let go, floatier in the air
-  const acc = player.ground ? (dir && Math.sign(player.vx) !== -dir ? 900 : 1400) : 520;
-  const target = dir * WALK * (player.landT > 0 ? 0.55 : 1);
+  const acc = player.ground ? 2600 : 1300;
+  const target = dir * WALK;
   player.vx += Math.max(-acc * dt, Math.min(acc * dt, target - player.vx));
   if (!dir && Math.abs(player.vx) < 4) player.vx = 0;
   const vx = player.vx / WALK;
   player.moving = Math.abs(player.vx) > 6;
   const b = { x: player.wx, y: player.y, vy: player.vy, ground: player.ground };
   const want = Math.max(camX + 2 - player.wx, Math.min(trailLen - PW_ - 2 - player.wx, vx * WALK * dt));
-  if ((k.jumpTap || input.jump) && player.ground && canAct !== null) { b.vy = -JUMP_V; b.ground = false; SFX.click(); }
+  // jump on the press (buffered a moment), a little grace after walking off a ledge, and a short hop if Space is let go early
+  if (k.jumpTap) player.jumpBuf = 0.12; else if (player.jumpBuf > 0) player.jumpBuf -= dt;
+  player.coyote = player.ground ? 0.08 : Math.max(0, (player.coyote || 0) - dt);
+  if (player.jumpBuf > 0 && player.coyote > 0 && canAct !== null) { b.vy = -JUMP_V; b.ground = false; player.jumpBuf = 0; player.coyote = 0; SFX.click(); }
+  else if (!input.jump && !b.ground && b.vy < -JUMP_V * 0.45) b.vy = -JUMP_V * 0.45;
   const landed = stepBody(b, want, 9, 19, PH);
   player.wx = b.x; player.y = b.y; player.vy = b.vy; player.ground = b.ground;
   if (landed) { burst(P.puff, player.wx + 14, player.y + PH, 1); player.landT = 0.12; }
@@ -596,7 +600,7 @@ function fire(aim) {
     if (aim === 'up') { bullets.push({ x: bx, y: by, vx: 60, vy: vy * 0.97 }); bullets.push({ x: bx, y: by, vx: -60, vy: vy * 0.97 }); }
     else { bullets.push({ x: bx, y: by, vx: vx * 0.96, vy: vy - 50 }); bullets.push({ x: bx, y: by, vx: vx * 0.96, vy: vy + (aim === 'high' ? 50 : 34) }); }
   }
-  player.recoil = 1; if (player.ground && aim !== 'up') player.vx -= f * 18;
+  player.recoil = 1;
   if (!rapid) player.ammo--;
   player.cd = rapid ? 0.08 : 0.2; player.flash = 0.07; player.flashAim = aim;
   if (aim !== 'mid') { player.aimT = 0.3; player.lastAim = aim; }
