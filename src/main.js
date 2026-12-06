@@ -1,4 +1,4 @@
-// Clanker Gulch: a cowboy walks the trail left to right and blows the clankers to scrap.
+// Clankslinger: a cowboy walks the trail left to right and blows the clankers to scrap.
 // Built on the pixelcore engine (engine/): baked, lit layers; computed light; a palette snap; particles.
 //
 // What the rework adds over the original toy-like version:
@@ -13,7 +13,7 @@ import {
   createApp, bakeScene, Z, rampFrom, buildPalette, registerPalette, hexToLinear, makeStyle,
   createParticles, keyLight, mergeEnv, font, FONT_TINY, FONT_UI, scaleFont, stampText, hash2, valueNoise,
 } from '../engine/pixelcore.js';
-import { HEX, COW, COW_H, COW_MUZZLE, ENS, ESZ, enFrame, PTS, ECOL, SAUCER, PWS, PW_LABEL, TUMBLE, HAT, POW } from './sprites.js';
+import { WALK_N, HEX, COW, COW_H, COW_MUZZLE, ENS, ESZ, enFrame, PTS, ECOL, SAUCER, PWS, PW_LABEL, TUMBLE, HAT, POW } from './sprites.js';
 import { audio, store } from './audio.js';
 
 const SFX = audio.SFX;
@@ -284,7 +284,7 @@ function debrisFrom(colors, x, y, n) {
 let state = 'title', stateT = 0, titleT = 0;
 let score = 0, lives = 3, wave = 1, combo = 0, comboT = 0, hiScore = store.get('hi', 5000), newHi = false;
 let shake = 0, hitstop = 0, flashT = 0;
-const player = { face: 1, wx: 44, y: GROUND - PH, vy: 0, ground: true, dead: 0, inv: 0, walkT: 0, frame: 0, moving: false, cd: 0, ammo: 6, reload: 0, flash: 0, aimT: 0, flashAim: 'mid' };
+const player = { face: 1, wx: 44, y: GROUND - PH, vy: 0, ground: true, dead: 0, inv: 0, walkT: 0, frame: 0, moving: false, cd: 0, ammo: 6, reload: 0, flash: 0, aimT: 0, flashAim: 'mid', vx: 0, dist: 0, landT: 0, recoil: 0 };
 const pw = { rapid: 0, spread: 0, badge: false };
 let camX = 0, trailLen = 1400, spawns = [], level = null, terrain = null, T = TOD[0];
 let enemies = [], wrecks = [], bullets = [], bolts = [], floaters = [], drops = [], fires = [], blasts = [], barrels = [], tumbles = [], bubbles = [];
@@ -323,7 +323,7 @@ function startWave() {
   enemies = []; wrecks = []; bullets = []; bolts = []; drops = []; bubbles = []; tumbles = []; fires = []; blasts = []; ufo = null;
   buildWave(wave);
   camX = 0;
-  Object.assign(player, { wx: 44, y: GROUND - PH, vy: 0, ground: true, aimT: 0, face: 1 });
+  Object.assign(player, { wx: 44, y: GROUND - PH, vy: 0, ground: true, aimT: 0, face: 1, vx: 0, dist: 0, landT: 0, recoil: 0 });
   spawns = [];
   const gap = Math.max(40, 80 - wave * 6);
   for (let at = 330; at < trailLen - 40; at += gap * rnd(0.75, 1.3)) {
@@ -397,9 +397,10 @@ function hurtPlayer() {
 }
 
 // ---- input ---------------------------------------------------------------------------------------------------
-const input = { left: false, right: false, fire: false, fireTap: false, reloadTap: false, jump: false, jumpTap: false, high: false, highTap: false };
+const input = { left: false, right: false, fire: false, fireTap: false, reloadTap: false, jump: false, jumpTap: false, high: false, highTap: false, up: false };
 const keyMap = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right',
-  ' ': 'fire', z: 'fire', Z: 'fire', Enter: 'fire', ArrowUp: 'jump', w: 'jump', W: 'jump', x: 'high', X: 'high', c: 'high', C: 'high' };
+  ' ': 'jump', k: 'jump', K: 'jump', z: 'fire', Z: 'fire', j: 'fire', J: 'fire', Enter: 'fire', f: 'fire', F: 'fire',
+  ArrowUp: 'up', w: 'up', W: 'up', x: 'high', X: 'high', c: 'high', C: 'high' };
 addEventListener('keydown', (e) => {
   if (e.target.closest && e.target.closest('button') && (e.key === ' ' || e.key === 'Enter')) return;
   audio.init();
@@ -410,7 +411,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'm' || e.key === 'M') audio.setMuted(!audio.muted);
 });
 addEventListener('keyup', (e) => { const k = keyMap[e.key]; if (k) input[k] = false; });
-addEventListener('blur', () => { input.left = input.right = input.fire = input.jump = input.high = false; if (state === 'play') togglePause(true); });
+addEventListener('blur', () => { input.left = input.right = input.fire = input.jump = input.high = input.up = false; if (state === 'play') togglePause(true); });
 export const controls = { input, togglePause, audio };
 
 // ---- update --------------------------------------------------------------------------------------------------
@@ -430,7 +431,7 @@ function update(dt) {
     return;
   }
   if (state === 'paused') { if (tap) togglePause(); return; }
-  if (state === 'duel') { updateDuel(dt, tap || highTap); return; }
+  if (state === 'duel') { updateDuel(dt, tap || highTap || jumpTap); return; }
   if (state === 'intro') { updatePlayer(dt, false, {}); if (stateT > 1.6) setState('play'); return; }
   if (state === 'clear') {
     updatePlayer(dt, false, {}); updateShots(dt);
@@ -553,35 +554,52 @@ function updatePlayer(dt, canAct, k) {
     }
     return;
   }
-  let vx = 0; if (input.left) vx -= 1; if (input.right) vx += 1;
-  player.moving = vx !== 0; if (vx) player.face = vx;
+  if (player.landT > 0) player.landT -= dt;
+  if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - dt * 12);
+  let dir = 0; if (input.left) dir -= 1; if (input.right) dir += 1;
+  if (dir) player.face = dir;
+  // momentum: quick to get going, a short skid when you let go, floatier in the air
+  const acc = player.ground ? (dir && Math.sign(player.vx) !== -dir ? 900 : 1400) : 520;
+  const target = dir * WALK * (player.landT > 0 ? 0.55 : 1);
+  player.vx += Math.max(-acc * dt, Math.min(acc * dt, target - player.vx));
+  if (!dir && Math.abs(player.vx) < 4) player.vx = 0;
+  const vx = player.vx / WALK;
+  player.moving = Math.abs(player.vx) > 6;
   const b = { x: player.wx, y: player.y, vy: player.vy, ground: player.ground };
   const want = Math.max(camX + 2 - player.wx, Math.min(trailLen - PW_ - 2 - player.wx, vx * WALK * dt));
   if ((k.jumpTap || input.jump) && player.ground && canAct !== null) { b.vy = -JUMP_V; b.ground = false; SFX.click(); }
   const landed = stepBody(b, want, 9, 19, PH);
   player.wx = b.x; player.y = b.y; player.vy = b.vy; player.ground = b.ground;
-  if (landed) burst(P.puff, player.wx + 14, player.y + PH, 1);
+  if (landed) { burst(P.puff, player.wx + 14, player.y + PH, 1); player.landT = 0.12; }
   if (player.y > H + 20) { player.y = terrain.groundBelow(player.wx + 14, 0) - PH; }
-  if (player.moving) { player.walkT += dt; if (player.walkT > 0.085) { player.walkT = 0; player.frame = (player.frame + 1) % 6; if (player.ground && player.frame % 3 === 0) ps.burst(P.puff, player.wx + (vx > 0 ? 8 : 20), player.y + PH - 1); } } else player.frame = 0;
+  if (player.moving && player.ground) {   // stride is tied to distance so the feet never skate
+    player.dist += Math.abs(player.vx) * dt;
+    const f = ((player.dist / 4.2) | 0) % WALK_N;
+    if (f !== player.frame && (f === 0 || f === WALK_N / 2)) ps.burst(P.puff, player.wx + (vx > 0 ? 8 : 20), player.y + PH - 1);
+    player.frame = f;
+  } else if (!player.moving) { player.frame = 0; player.dist = 0; }
   camX = Math.max(camX, Math.min(camEnd(), Math.round(player.wx - CAM_LEAD)));
   if (player.cd > 0) player.cd -= dt;
   if (player.reload > 0) { player.reload -= dt; if (player.reload <= 0) { player.reload = 0; player.ammo = 6; } }
   if (!canAct) return;
   if (k.reloadTap) startReload();
-  const high = k.highTap || input.high;
-  if ((k.tap || k.highTap || input.fire || input.high) && player.cd <= 0) fire(high ? 'high' : 'mid');
+  if ((k.tap || k.highTap || input.fire || input.high) && player.cd <= 0) fire(input.up ? 'up' : (k.highTap || input.high) ? 'high' : 'mid');
 }
 function fire(aim) {
   const rapid = pw.rapid > 0;
   if (player.reload > 0) return;
   if (!rapid && player.ammo <= 0) { SFX.click(); startReload(); return; }
-  const f = player.face, [mx, my] = COW_MUZZLE[aim], bx = player.wx + (f > 0 ? mx : PW_ - mx), by = player.y + my;
-  const vx = (aim === 'high' ? 175 : 250) * f, vy = aim === 'high' ? -175 : 0;
+  const f = player.face, [mx, my] = COW_MUZZLE[cowLegs()][aim], bx = player.wx + (f > 0 ? mx : PW_ - mx), by = player.y + my;
+  const vx = (aim === 'high' ? 175 : aim === 'up' ? 0 : 250) * f, vy = aim === 'high' ? -175 : aim === 'up' ? -280 : 0;
   bullets.push({ x: bx, y: by, vx, vy });
-  if (pw.spread > 0) { bullets.push({ x: bx, y: by, vx: vx * 0.96, vy: vy - 50 }); bullets.push({ x: bx, y: by, vx: vx * 0.96, vy: vy + (aim === 'high' ? 50 : 34) }); }
+  if (pw.spread > 0) {
+    if (aim === 'up') { bullets.push({ x: bx, y: by, vx: 60, vy: vy * 0.97 }); bullets.push({ x: bx, y: by, vx: -60, vy: vy * 0.97 }); }
+    else { bullets.push({ x: bx, y: by, vx: vx * 0.96, vy: vy - 50 }); bullets.push({ x: bx, y: by, vx: vx * 0.96, vy: vy + (aim === 'high' ? 50 : 34) }); }
+  }
+  player.recoil = 1; if (player.ground && aim !== 'up') player.vx -= f * 18;
   if (!rapid) player.ammo--;
   player.cd = rapid ? 0.08 : 0.2; player.flash = 0.07; player.flashAim = aim;
-  if (aim === 'high') player.aimT = 0.3;
+  if (aim !== 'mid') { player.aimT = 0.3; player.lastAim = aim; }
   burst(P.puff, bx + f * 2, by, 1); ps.burst(P.shell, player.wx + 14, player.y + 18);
   SFX.shot(); shake = Math.max(shake, 1);
   if (!rapid && player.ammo === 0) startReload();
@@ -696,8 +714,8 @@ function drawRuns(r, s, x, y, o = {}) {
   }
   B.style({ emis: 0 });
 }
-const cowLegs = () => !player.ground ? (player.vy < 0 ? 'jumpU' : 'jumpD') : player.moving ? 'walk' + player.frame : 'idle' + (((stateT * 1.4) | 0) % 2);
-const cowAim = () => (player.aimT > 0 || input.high ? 'high' : 'mid');
+const cowLegs = () => !player.ground ? (player.vy < 0 ? 'jumpU' : 'jumpD') : player.landT > 0 ? 'land' : player.moving ? 'walk' + player.frame : 'idle' + (((stateT * 1.4) | 0) % 2);
+const cowAim = () => (input.up ? 'up' : input.high ? 'high' : player.aimT > 0 ? (player.lastAim || 'high') : 'mid');
 const GLOW = (c) => lin(c);
 const LC = { blast: [1, 0.55, 0.22], fire: [1, 0.45, 0.15], teal: [0.25, 0.85, 0.9], gold: [1, 0.85, 0.4], red: [1, 0.3, 0.25], warm: [1, 0.7, 0.4] };
 
@@ -753,9 +771,9 @@ function render(r) {
     for (const b of bullets) if (nl++ < 6) r.addLight({ x: b.x, y: b.y, color: LC.warm, intensity: 0.6, radius: 14, kind: 'glow', gi: 0 });
     for (const z of bolts) if (nl++ < 16) r.addLight({ x: z.x, y: z.y, color: LC.teal, intensity: 0.9, radius: 20, kind: 'glow', gi: 0 });
     if (player.dead <= 0 && !(player.inv > 0 && ((player.inv * 12) | 0) % 2 === 0)) {
-      const x = player.wx - (player.flash > 0 ? player.face : 0), y = player.y, s = COW[cowLegs()][cowAim()];
+      const x = player.wx - Math.round(player.recoil) * player.face, y = player.y, s = COW[cowLegs()][cowAim()];
       drawRuns(r, player.face > 0 ? s.r : s.l, x, y, { z: Z.HERO });
-      if (player.flash > 0) { const [mx, my] = COW_MUZZLE[player.flashAim], fx = x + (player.face > 0 ? mx : PW_ - mx); drawRuns(r, POW, fx - 3, y + my - 3, { z: Z.HERO - 0.02, emit: 'ywc' }); r.addLight({ x: fx, y: y + my, color: LC.warm, intensity: 2.4, radius: 48, kind: 'glow', gi: 0 }); }
+      if (player.flash > 0) { const [mx, my] = COW_MUZZLE[cowLegs()][player.flashAim], fx = x + (player.face > 0 ? mx : PW_ - mx); drawRuns(r, POW, fx - 3, y + my - 3, { z: Z.HERO - 0.02, emit: 'ywc' }); r.addLight({ x: fx, y: y + my, color: LC.warm, intensity: 2.4, radius: 48, kind: 'glow', gi: 0 }); }
       if (pw.badge) drawRuns(r, PWS.badge, x + 10, y - 9, { emit: 'yw' });
     }
   }
@@ -836,15 +854,16 @@ function drawTitle(ui) {
     if (stateT > 1 && ((stateT * 2) | 0) % 2 === 0) txt(ui, 'PRESS SPACE OR TAP TO PLAY AGAIN', W / 2, 120, HEX.c, { align: 'c' });
     return;
   }
-  txt(ui, 'CLANKER', W / 2, 16, HEX.y, { align: 'c', font: MEGA, shadow: HEX.m });
-  txt(ui, 'GULCH', W / 2, 46, HEX.r, { align: 'c', font: MEGA, shadow: HEX.k });
+  txt(ui, 'CLANK', W / 2, 16, HEX.y, { align: 'c', font: MEGA, shadow: HEX.m });
+  txt(ui, 'SLINGER', W / 2, 46, HEX.r, { align: 'c', font: MEGA, shadow: HEX.m });
   txt(ui, 'MEET THEM ON THE TRAIL. LEAVE NOTHING STANDING.', W / 2, 76, HEX.c, { align: 'c' });
   panel(ui, 84, 62);
   [['A', 'SCOUT', '30'], ['B', 'DRONE', '20'], ['C', 'WALKER', '10'], ['S', 'SAUCER', '???']].forEach(([t, name, p], i) => {
     const cx = W / 2 - 111 + i * 74, s = t === 'S' ? SAUCER[0] : ENS[t][((titleT * 4) | 0) % 2].r;
     icon(ui, s, Math.round(cx - s.w / 2), 120 - s.h); txt(ui, name, cx, 124, HEX.c, { align: 'c' }); txt(ui, p, cx, 131, HEX.y, { align: 'c' });
   });
-  txt(ui, 'ARROWS WALK  UP JUMP  SPACE SHOOT  X HIGH SHOT', W / 2, 152, HEX.u, { align: 'c' });
+  panel(ui, 148, 22);
+  txt(ui, 'SPACE JUMP  Z SHOOT  HOLD UP AIM SKY  X HIGH SHOT', W / 2, 152, HEX.u, { align: 'c' });
   if (((titleT * 2) | 0) % 2 === 0) txt(ui, 'PRESS SPACE OR TAP TO START', W / 2, 162, HEX.y, { align: 'c' });
   txt(ui, 'HI ' + String(hiScore).padStart(6, '0'), W / 2, 4, HEX.y, { align: 'c' });
 }

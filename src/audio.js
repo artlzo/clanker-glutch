@@ -1,4 +1,4 @@
-// Clanker Gulch sound: Web Audio synth effects and two chiptune tracks (from the original game), plus heavier
+// Clankslinger sound: Web Audio synth effects and two chiptune tracks (from the original game), plus heavier
 // explosion sounds for the rework.
 const store = {
   get(k, d) { try { const v = localStorage.getItem('cg:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },

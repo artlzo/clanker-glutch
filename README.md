@@ -1,4 +1,4 @@
-# Clanker Gulch
+# Clankslinger
 
 A western side-scroller: a cowboy walks the trail left to right and blows the robot "clankers" to scrap.
 
@@ -14,7 +14,7 @@ Any static server from the repo root, then open `index.html`:
 python3 -m http.server 8000   # http://localhost:8000/
 ```
 
-Arrows or A/D walk · Up jump · Space shoot · X high shot · R reload · P pause · M mute
+Arrows or A/D walk · Space jump · Z/J shoot (or tap) · hold Up/W to shoot straight up · X high diagonal shot · R reload · P pause · M mute
 
 ## Layout
 

@@ -1,4 +1,4 @@
-// Clanker Gulch sprite shapes: pixel puppets built from code (palette letters), drawn as lit runs by the engine.
+// Clankslinger sprite shapes: pixel puppets built from code (palette letters), drawn as lit runs by the engine.
 const PAL = {
   k:'#40201A', c:'#FCE9B8', y:'#FBCA54', r:'#F24856', o:'#F58856', t:'#1DAFBA', d:'#1B7C83',
   l:'#43C8CF', b:'#89482C', m:'#682D28', p:'#F7746C', g:'#426866', u:'#958277', w:'#FCE28F',
@@ -33,17 +33,21 @@ function outline(g) {
 }
 const rowsOf = g => g.map(r => r.join(''));
 function cowboy(f) {
+  // f: ph (walk phase 0..1) | air ('up' | 'down') | land (a crouch on landing) | breath; aim: 'mid' | 'high' | 'up'
   const g = PX(28, 40);
-  const bob = f.air ? 0 : f.ph == null ? 0 : (Math.cos(f.ph * Math.PI * 4) > 0.3 ? 0 : 1);
+  const walk = f.ph != null;
+  // the body rides on the step: down as each foot plants, up as it passes; a landing squashes it
+  const bob = f.land ? 2 : f.air ? 0 : walk ? Math.round(1 - Math.abs(Math.cos(f.ph * Math.PI * 2))) : 0;
+  const lean = walk ? 1 : f.air === 'up' ? 1 : 0;        // he leans into the run
   const hx = 12, hy = 23 + bob, GY = 37;
-  // legs: a foot for each, from the phase
   const foot = p => {
-    if (f.air === 'up') return p ? [hx + 4, GY - 5] : [hx - 3, GY - 2];
-    if (f.air === 'down') return p ? [hx + 3, GY - 1] : [hx - 4, GY - 3];
-    if (f.ph == null) return p ? [hx + 2, GY] : [hx - 2, GY];
+    if (f.land) return p ? [hx + 4, GY] : [hx - 4, GY];
+    if (f.air === 'up') return p ? [hx + 5, GY - 6] : [hx - 4, GY - 1];
+    if (f.air === 'down') return p ? [hx + 4, GY - 2] : [hx - 4, GY - 4];
+    if (!walk) return p ? [hx + 2, GY] : [hx - 2, GY];
     const q = (f.ph + (p ? 0 : 0.5)) % 1;
-    if (q < 0.55) { const u = q / 0.55; return [hx + 5 - u * 10, GY]; }          // planted, sliding back under the hip
-    const u = (q - 0.55) / 0.45; return [hx - 5 + u * 10, GY - Math.sin(u * Math.PI) * 4];   // swinging through, lifted
+    if (q < 0.5) { const u = q / 0.5; return [hx + 6 - u * 12, GY]; }                      // planted, sliding back
+    const u = (q - 0.5) / 0.5; return [hx - 6 + u * 12, GY - Math.sin(u * Math.PI) * 5];  // swinging through, lifted
   };
   const leg = (p) => {
     const [ax, ay] = foot(p), k = ik(hx + (p ? 1 : -1) * 0.5, hy, ax, ay, 7.5, 7.5, 1);
@@ -51,60 +55,76 @@ function cowboy(f) {
     seg(g, hx + (p ? 1 : -1) * 0.5, hy, k.kx, k.ky, 4, a => a === 3 ? hi : base);
     seg(g, k.kx, k.ky, k.ax, k.ay - 2, 3, a => a === 2 ? hi : base);
     const X = Math.round(k.ax), Y = Math.round(k.ay);
-    rect(g, X - 1, Y - 3, 3, 3, dark ? 'a' : 'b'); set(g, X + 1, Y - 3, dark ? 'b' : 'i');     // boot shaft
-    rect(g, X - 2, Y, 6, 1, 'a'); rect(g, X - 1, Y - 1, 4, 1, dark ? 'a' : 'b'); set(g, X + 3, Y - 1, 'a');   // foot and toe
-    set(g, X - 3, Y - 1, 'y');                                                    // spur
+    rect(g, X - 1, Y - 3, 3, 3, dark ? 'a' : 'b'); set(g, X + 1, Y - 3, dark ? 'b' : 'i');
+    rect(g, X - 2, Y, 6, 1, 'a'); rect(g, X - 1, Y - 1, 4, 1, dark ? 'a' : 'b'); set(g, X + 3, Y - 1, 'a');
+    set(g, X - 3, Y - 1, 'y');
   };
+  const L = lean, T0 = 14 + bob;                          // the upper body's offset and top
+  // the free arm, behind the body, swinging against the legs
+  const swing = walk ? Math.sin(f.ph * Math.PI * 2) : f.air === 'up' ? -1 : f.air === 'down' ? 0.6 : 0;
+  { const sx0 = 11 + L, sy0 = T0 + 2, ex = sx0 - 2 * swing, ey = sy0 + 5, hx2 = ex + (swing < 0 ? -1 : 2) * Math.abs(swing) * 2, hy2 = ey + 4 - Math.abs(swing);
+    seg(g, sx0, sy0, ex, ey, 3, 'a'); seg(g, ex, ey, hx2, hy2, 2, 'a'); rect(g, Math.round(hx2) - 1, Math.round(hy2), 2, 2, 's'); }
   leg(0);
-  // the duster's back tail, swaying the other way to the step
-  const sw = f.coat || 0;
-  for (let y = 15 + bob; y < 30 + bob; y++) { const t = (y - 15 - bob) / 15, back = Math.round(8 - t * 2 - sw * t * 2.5), front = y > 25 + bob ? 9 + Math.round((y - 25 - bob) * 0.4) : 12; for (let x = back; x < front; x++) set(g, x, y, x === back ? 'i' : x < back + 2 ? 'b' : 'a'); }
-  // torso: shirt, then the coat's shoulders and front panel
+  // the duster's tail, flapping behind: more on the run and in the air
+  const sw = (f.coat || 0) + (walk ? 0.6 : 0) + (f.air ? 1.2 : 0);
+  for (let y = 15 + bob; y < 30 + bob; y++) { const t = (y - 15 - bob) / 15, back = Math.round(8 + L - t * 2 - sw * t * 3), front = y > 25 + bob ? 9 + Math.round((y - 25 - bob) * 0.4) : 12; for (let x = back; x < front; x++) set(g, x, y, x === back ? 'i' : x < back + 2 ? 'b' : 'a'); }
   const by = f.breath ? -1 : 0;
-  rect(g, 10, 14 + bob + by, 6, 10 - by, 't'); for (let y = 14 + bob + by; y < 24 + bob; y++) set(g, 15, y, 'l'); set(g, 11, 15 + bob, 'd'); set(g, 11, 16 + bob, 'd');
-  for (let y = 14 + bob + by; y < 24 + bob; y++) { set(g, 9, y, 'b'); set(g, 10, y, 'b'); set(g, 11, y, 'a'); }
-  for (let y = 14 + bob + by; y < 27 + bob; y++) { set(g, 16, y, y < 16 + bob ? 'b' : 'i'); }
-  rect(g, 12, 23 + bob, 4, 1, 'a'); set(g, 14, 23 + bob, 'y');                   // belt and buckle
+  rect(g, 10 + L, T0 + by, 6, 10 - by, 't'); for (let y = T0 + by; y < 24 + bob; y++) set(g, 15 + L, y, 'l'); set(g, 11 + L, T0 + 1, 'd'); set(g, 11 + L, T0 + 2, 'd');
+  for (let y = T0 + by; y < 24 + bob; y++) { set(g, 9 + L, y, 'b'); set(g, 10 + L, y, 'b'); set(g, 11 + L, y, 'a'); }
+  for (let y = T0 + by; y < 27 + bob; y++) set(g, 16 + L, y, y < T0 + 2 ? 'b' : 'i');
+  rect(g, 12, 23 + bob, 4, 1, 'a'); set(g, 14, 23 + bob, 'y');
   leg(1);
-  // holster on the hip
   rect(g, 9, 23 + bob, 2, 4, 'a'); set(g, 9, 23 + bob, 'b');
-  // head
-  const H0 = bob + by;
-  rect(g, 11, 12 + H0, 6, 2, 'r'); set(g, 11, 13 + H0, 'q'); set(g, 10, 13 + H0, 'r'); set(g, 9, 14 + H0 + (f.ph != null && bob ? 1 : 0), 'r');   // bandana, tail at the back
-  rect(g, 11, 6 + H0, 6, 6, 'f');                                                  // face
-  rect(g, 11, 6 + H0, 1, 4, 'a'); set(g, 12, 6 + H0, 'a'); set(g, 11, 10 + H0, 's'); set(g, 12, 10 + H0, 's'); set(g, 13, 8 + H0, 's'); set(g, 13, 9 + H0, 's');   // hair at the back, ear
-  set(g, 17, 9 + H0, 'f'); set(g, 17, 8 + H0, 'f');                                // nose
-  set(g, 15, 8 + H0, 'k'); set(g, 15, 7 + H0, 'a');                                                         // eye
-  rect(g, 14, 10 + H0, 4, 1, 'a'); set(g, 17, 11 + H0, 'a');                       // mustache
-  rect(g, 13, 6 + H0, 4, 1, 's');                                                  // brim's shade on the brow
-  // hat: crown with a pinch, band, wide brim
-  rect(g, 10, 2 + H0, 7, 3, 'b'); rect(g, 11, 1 + H0, 5, 1, 'b'); set(g, 13, 1 + H0, 'a');
-  for (let y = 1; y < 5; y++) set(g, 10, y + H0, 'a'); set(g, 15, 2 + H0, 'i'); set(g, 16, 3 + H0, 'i');
-  rect(g, 10, 4 + H0, 7, 1, 'a');
-  rect(g, 6, 5 + H0, 15, 1, 'b'); set(g, 6, 4 + H0, 'b'); set(g, 20, 6 + H0, 'b'); set(g, 21, 6 + H0, 'b'); rect(g, 7, 5 + H0, 3, 1, 'a'); set(g, 19, 5 + H0, 'i');
-  // arm and six-shooter
-  const sy = 15 + bob + by, sx = 13;
-  if (f.aim === 'high') {
-    seg(g, sx, sy, sx + 4, sy + 2, 3, a => a === 2 ? 'i' : 'b');                  // upper arm
-    seg(g, sx + 4, sy + 2, sx + 7, sy - 1, 3, a => a === 0 ? 'b' : 'i');           // forearm, angled up
-    rect(g, sx + 7, sy - 2, 2, 2, 'f');                                            // hand
-    for (let i = 0; i < 5; i++) { set(g, sx + 8 + i, sy - 3 - i, 'u'); set(g, sx + 9 + i, sy - 3 - i, i < 1 ? 'z' : 'c'); }   // barrel
+  // head: a bandana pulled up over the nose, dark shades with a glint, the hat
+  const H0 = bob + by, hX = L;
+  rect(g, 11 + hX, 6 + H0, 6, 6, 'f');                                             // face
+  rect(g, 11 + hX, 6 + H0, 1, 4, 'a'); set(g, 12 + hX, 6 + H0, 'a'); set(g, 13 + hX, 8 + H0, 's'); set(g, 13 + hX, 9 + H0, 's');   // hair, ear
+  rect(g, 13 + hX, 7 + H0, 5, 2, 'k'); set(g, 18 + hX, 7 + H0, 'k'); set(g, 16 + hX, 7 + H0, 'l'); set(g, 17 + hX, 7 + H0, 'c');   // shades
+  set(g, 12 + hX, 7 + H0, 'k');                                                    // the arm of the shades
+  rect(g, 12 + hX, 9 + H0, 7, 3, 'r'); set(g, 18 + hX, 9 + H0, 'r'); rect(g, 12 + hX, 11 + H0, 6, 1, 'q'); set(g, 15 + hX, 10 + H0, 'p');   // bandana over nose and mouth
+  rect(g, 11 + hX, 12 + H0, 6, 2, 'r'); set(g, 11 + hX, 13 + H0, 'q');            // its neck fold
+  const flap = walk || f.air ? (f.ph != null && bob ? 1 : 0) + (f.air ? -1 : 0) : 0;
+  set(g, 10 + hX, 10 + H0, 'r'); set(g, 9 + hX, 10 + H0 + flap, 'r'); set(g, 8 + hX, 11 + H0 + flap, 'q'); if (walk || f.air) set(g, 7 + hX, 11 + H0 + flap * 2, 'r');   // the knot's tails
+  rect(g, 13 + hX, 6 + H0, 4, 1, 's');
+  rect(g, 10 + hX, 2 + H0, 7, 3, 'b'); rect(g, 11 + hX, 1 + H0, 5, 1, 'b'); set(g, 13 + hX, 1 + H0, 'a');
+  for (let y = 1; y < 5; y++) set(g, 10 + hX, y + H0, 'a'); set(g, 15 + hX, 2 + H0, 'i'); set(g, 16 + hX, 3 + H0, 'i');
+  rect(g, 10 + hX, 4 + H0, 7, 1, 'a');
+  rect(g, 6 + hX, 5 + H0, 15, 1, 'b'); set(g, 6 + hX, 4 + H0, 'b'); set(g, 20 + hX, 6 + H0, 'b'); set(g, 21 + hX, 6 + H0, 'b'); rect(g, 7 + hX, 5 + H0, 3, 1, 'a'); set(g, 19 + hX, 5 + H0, 'i');
+  // the gun arm
+  const sy = 15 + bob + by, sx = 13 + L;
+  if (f.aim === 'up') {                                   // straight up, past the brim
+    seg(g, sx, sy, sx + 5, sy - 1, 3, a => a === 2 ? 'i' : 'b');
+    seg(g, sx + 5, sy - 1, sx + 6, sy - 7, 3, a => a === 0 ? 'b' : 'i');
+    rect(g, sx + 5, sy - 9, 3, 2, 'f');
+    for (let i = 0; i < 6; i++) { set(g, sx + 6, sy - 10 - i, i < 1 ? 'z' : 'u'); set(g, sx + 7, sy - 10 - i, 'c'); }
+  } else if (f.aim === 'high') {
+    seg(g, sx, sy, sx + 4, sy + 2, 3, a => a === 2 ? 'i' : 'b');
+    seg(g, sx + 4, sy + 2, sx + 7, sy - 1, 3, a => a === 0 ? 'b' : 'i');
+    rect(g, sx + 7, sy - 2, 2, 2, 'f');
+    for (let i = 0; i < 5; i++) { set(g, sx + 8 + i, sy - 3 - i, 'u'); set(g, sx + 9 + i, sy - 3 - i, i < 1 ? 'z' : 'c'); }
     set(g, sx + 7, sy - 1, 'z');
   } else {
-    seg(g, sx, sy, sx + 3, sy + 4, 3, a => a === 2 ? 'i' : 'b');                  // upper arm down
-    seg(g, sx + 3, sy + 4, sx + 7, sy + 4, 3, a => a === 0 ? 'i' : 'b');           // forearm out
+    seg(g, sx, sy, sx + 3, sy + 4, 3, a => a === 2 ? 'i' : 'b');
+    seg(g, sx + 3, sy + 4, sx + 7, sy + 4, 3, a => a === 0 ? 'i' : 'b');
     rect(g, sx + 7, sy + 3, 2, 3, 'f');
     rect(g, sx + 8, sy + 2, 6, 1, 'c'); rect(g, sx + 8, sy + 3, 6, 1, 'u'); set(g, sx + 8, sy + 4, 'z'); set(g, sx + 9, sy + 4, 'z'); set(g, sx + 10, sy + 3, 'z');
   }
   return rowsOf(outline(g));
 }
-// the cowboy: 28 x 40, facing right. idle (breathing), a six-step walk, rising and falling
-const COW_KEYS = ['idle0', 'idle1', 'walk0', 'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'jumpU', 'jumpD'];
+// the cowboy: 28 x 40, facing right. idle (breathing), an eight-step run, rising, falling, a landing crouch
+const WALK_N = 8;
+const COW_KEYS = ['idle0', 'idle1', ...Array.from({ length: WALK_N }, (_, i) => 'walk' + i), 'jumpU', 'jumpD', 'land'];
 const COW_LEGS = Object.fromEntries(COW_KEYS.map(k => [k, 1]));
-const cowSpec = k => k === 'jumpU' ? { air: 'up', coat: -1 } : k === 'jumpD' ? { air: 'down', coat: 1 } : k[0] === 'i' ? { breath: +k[4] } : { ph: +k[4] / 6, coat: Math.sin(+k[4] / 6 * Math.PI * 2) };
-const COW_ROWS = {}; for (const k of COW_KEYS) for (const a of ['mid', 'high']) COW_ROWS[k + a] = cowboy({ ...cowSpec(k), aim: a });
+const cowSpec = k => k === 'jumpU' ? { air: 'up', coat: -1 } : k === 'jumpD' ? { air: 'down', coat: 1 } : k === 'land' ? { land: true } : k[0] === 'i' ? { breath: +k[4] } : { ph: +k.slice(4) / WALK_N, coat: Math.sin(+k.slice(4) / WALK_N * Math.PI * 2) };
+const AIMS = ['mid', 'high', 'up'];
+const COW_ROWS = {}; for (const k of COW_KEYS) for (const a of AIMS) COW_ROWS[k + a] = cowboy({ ...cowSpec(k), aim: a });
 const cowRows = (legs, aim) => COW_ROWS[legs + aim];
-const COW_H = 40, COW_MUZZLE = { mid: [27, 17], high: [27, 7] };
+const COW_H = 40;
+/** where the barrel ends, per pose: the run leans and bobs, so the muzzle moves with it */
+const muzzleOf = (legs, aim) => { const rows = COW_ROWS[legs + aim]; let best = null;
+  for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) if (rows[y][x] === 'c') { if (!best || (aim === 'up' ? y < best[1] : aim === 'high' ? x - y > best[0] - best[1] : x > best[0])) best = [x, y]; }
+  return best || [27, 17]; };
+const COW_MUZZLE = {}; for (const k of COW_KEYS) { COW_MUZZLE[k] = {}; for (const a of AIMS) COW_MUZZLE[k][a] = muzzleOf(k, a); }
 // the clankers, drawn by the puppet: walker 26 x 32 (4 stomp frames + firing), drone 19 x 14 (3 rotor frames), scout 17 x 11
 
 // walker: a boxy clanker on piston legs, facing left, arm cannon forward. ph: stomp phase 0..1
@@ -192,7 +212,7 @@ function runsOf(rows, flip = false) {
   return { w, h, runs };
 }
 const both = (rows) => ({ r: runsOf(rows), l: runsOf(rows, true) });
-const COW = {}; for (const k of COW_KEYS) { COW[k] = {}; for (const a of ['mid', 'high']) COW[k][a] = both(cowRows(k, a)); }
+const COW = {}; for (const k of COW_KEYS) { COW[k] = {}; for (const a of AIMS) COW[k][a] = both(cowRows(k, a)); }
 const ENS = { A: ENR.A.map(both), B: ENR.B.map(both), C: ENR.C.map(both) };
 const SAUCER = SAUCER_R.map((r) => runsOf(r));
 const PWS = Object.fromEntries(Object.entries(PWR).map(([k, r]) => [k, runsOf(r)]));
@@ -201,4 +221,4 @@ const HAT = runsOf(['..kkk..', '.kbbbk.', '.kyyyk.', 'kbbbbbk', 'kkkkkkk']);
 const POW = runsOf(POW_R);
 const HEX = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, hexOf(v)]));
 
-export { PAL, HEX, COW, COW_H, COW_MUZZLE, ENS, ESZ, enFrame, PTS, ECOL, SAUCER, PWS, PW_LABEL, TUMBLE, HAT, POW, runsOf };
+export { WALK_N, PAL, HEX, COW, COW_H, COW_MUZZLE, ENS, ESZ, enFrame, PTS, ECOL, SAUCER, PWS, PW_LABEL, TUMBLE, HAT, POW, runsOf };
