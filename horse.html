@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clankslinger: robot horse (sprite stack)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0709; color: #fce9b8; font: 12px/1.5 ui-monospace, Menlo, monospace; }
+  .wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 8px; }
+  canvas { image-rendering: pixelated; width: 1152px; aspect-ratio: 384 / 216; }
+  .hint { color: #c9a27a; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="c" width="384" height="216"></canvas>
+  <div class="hint">Demo plays on its own · Left/Right turn · Space prance · T turntable</div>
+</div>
+<script type="module">
+  // A test stage for the robot horse: drawn at the game's own resolution (384 x 216), pixel-perfect.
+  import { horseFrames, horseTurn, TROT_N } from './src/horse.js';
+  const F = horseFrames(), cv = document.getElementById('c'), g = cv.getContext('2d');
+  const LEFT = -0.5, RIGHT = -Math.PI + 0.5;            // three-quarter views facing left / right
+  let yaw = LEFT, goal = LEFT, t = 0, mode = 'auto', prance = 0, spin = false, last = performance.now();
+  const hexs = (c) => '#' + c.toString(16).padStart(6, '0');
+  function draw(fr, x, y) { for (const [rx, ry, len, col] of fr.runs) { g.fillStyle = hexs(col); g.fillRect(x - fr.ox + rx, y - fr.oy + ry, len, 1); } }
+  function scene(dt) {
+    t += dt;
+    if (mode === 'auto') {   // trot left, turn round, trot right, rear up, then a slow full turn
+      const k = t % 11;
+      goal = k < 2.5 ? LEFT : k < 5 ? RIGHT : LEFT; prance = k > 5.8 && k < 7.2 ? 1 : 0; spin = k > 7.6;
+    }
+    if (spin) yaw -= dt * 1.6;
+    else { let d = goal - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += Math.sign(d) * Math.min(Math.abs(d), dt * 4); }
+    // backdrop: sky, mesas, ground
+    g.fillStyle = '#2aa1a8'; g.fillRect(0, 0, 384, 216);
+    g.fillStyle = '#68c2bf'; g.fillRect(0, 60, 384, 50);
+    g.fillStyle = '#c98a6c'; for (let x = 0; x < 384; x += 64) g.fillRect(x + 8, 108 - (x % 3) * 6, 44, 30);
+    g.fillStyle = '#e8b37a'; g.fillRect(0, 130, 384, 50);
+    g.fillStyle = '#b8794e'; g.fillRect(0, 180, 384, 36);
+    g.fillStyle = '#8e4f34'; g.fillRect(0, 180, 384, 2);
+    const scroll = (t * 26) % 24;
+    g.fillStyle = '#d29a62'; for (let x = -24; x < 400; x += 24) g.fillRect(Math.round(x + (Math.cos(yaw) > 0 ? scroll : -scroll)), 160 + ((x / 24) & 1) * 9, 3, 1);
+    // shadow, then the horse
+    g.fillStyle = 'rgba(70,30,20,0.35)'; g.beginPath(); g.ellipse(192, 181, 30, 4, 0, 0, Math.PI * 2); g.fill();
+    const pose = prance ? 8 : Math.floor(t * 11) % TROT_N;
+    draw(F[pose][horseTurn(yaw)], 192, 181);
+  }
+  function loop(now) { const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; scene(dt); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+  addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') { mode = 'manual'; spin = false; goal = LEFT; }
+    if (e.key === 'ArrowRight') { mode = 'manual'; spin = false; goal = RIGHT; }
+    if (e.key === ' ') { mode = 'manual'; prance = !prance; e.preventDefault(); }
+    if (e.key === 't' || e.key === 'T') { mode = 'manual'; spin = !spin; }
+  });
+  window.HORSE = { get t() { return t; } };
+</script>
+</body>
+</html>
