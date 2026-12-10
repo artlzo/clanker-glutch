@@ -20,5 +20,6 @@ Arrows or A/D walk · Space jump · Z/J shoot (or tap) · hold Up/W to shoot str
 
 - `src/main.js`: the game (levels, terrain destruction, explosions, enemies, duel, HUD)
 - `src/sprites.js`: the pixel-puppet sprites, built from code
+- `src/stack.js`: the walker clanker as a sprite stack (fake 3D voxel model, baked to 32 turn angles at load)
 - `src/audio.js`: Web Audio sound effects and the two chiptune tracks
 - `engine/`: pixelcore engine, unmodified

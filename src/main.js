@@ -15,11 +15,13 @@ import {
 } from '../engine/pixelcore.js';
 import { WALK_N, HEX, COW, COW_H, COW_MUZZLE, ENS, ESZ, enFrame, PTS, ECOL, SAUCER, PWS, PW_LABEL, TUMBLE, HAT, POW } from './sprites.js';
 import { audio, store } from './audio.js';
+import { WALKER3D, WALKER_PARTS, turnIndex, partFrame } from './stack.js';
 
 const SFX = audio.SFX;
 const W = 384, H = 216, HOR = 128, GROUND = 176, BED = H - 4;
 const PH = COW_H, PW_ = 28, WALK = 80, JUMP_V = 178, GRAV = 460, CAM_LEAD = 120, STEP_UP = 7;
 const rnd = (a, b) => a + Math.random() * (b - a);
+const YAW_L = -0.42, YAW_R = -Math.PI + 0.42, TURN_RATE = 5.5;   // the 3D walker: three-quarter view facing left / right, turn speed (rad/s)
 const pick = (a) => a[(Math.random() * a.length) | 0];
 const lin = (c) => hexToLinear(c);
 
@@ -287,7 +289,7 @@ let shake = 0, hitstop = 0, flashT = 0;
 const player = { face: 1, wx: 44, y: GROUND - PH, vy: 0, ground: true, dead: 0, inv: 0, walkT: 0, frame: 0, moving: false, cd: 0, ammo: 6, reload: 0, flash: 0, aimT: 0, flashAim: 'mid', vx: 0, dist: 0, landT: 0, recoil: 0 };
 const pw = { rapid: 0, spread: 0, badge: false };
 let camX = 0, trailLen = 1400, spawns = [], level = null, terrain = null, T = TOD[0];
-let enemies = [], wrecks = [], bullets = [], bolts = [], floaters = [], drops = [], fires = [], blasts = [], barrels = [], tumbles = [], bubbles = [];
+let enemies = [], parts = [], wrecks = [], bullets = [], bolts = [], floaters = [], drops = [], fires = [], blasts = [], barrels = [], tumbles = [], bubbles = [];
 let ufo = null, ufoT = 12, tumbleT = 3, bubbleT = 4, duel = null, attractT = 1;
 const ENEMY_LINES = ['BEEP BOOP', 'AS A LANGUAGE MODEL', "YOU'RE ABSOLUTELY RIGHT", 'LET ME DELVE', 'GREAT QUESTION!',
   'REGENERATING...', 'HALLUCINATING', 'MORE TOKENS', 'I AM ONLY A CLANKER', 'OPTIMIZING YOU', 'NEW TAB, WHO DIS'];
@@ -320,7 +322,7 @@ function newGame() {
   startWave();
 }
 function startWave() {
-  enemies = []; wrecks = []; bullets = []; bolts = []; drops = []; bubbles = []; tumbles = []; fires = []; blasts = []; ufo = null;
+  enemies = []; parts = []; wrecks = []; bullets = []; bolts = []; drops = []; bubbles = []; tumbles = []; fires = []; blasts = []; ufo = null;
   buildWave(wave);
   camX = 0;
   Object.assign(player, { wx: 44, y: GROUND - PH, vy: 0, ground: true, aimT: 0, face: 1, vx: 0, dist: 0, landT: 0, recoil: 0 });
@@ -378,7 +380,7 @@ function killEnemy(e, how) {
   floater(mult > 1 ? `${pts} X${mult}` : String(pts), cx, e.y - 4, mult > 1 ? HEX.y : HEX.c, 0.8);
   bubbles = bubbles.filter((b) => b.target !== e);
   if (combo > 0 && combo % 6 === 0) say('player', pick(COWBOY_LINES), 1.3);
-  if (e.type === 'C') explode(cx, e.y + h - 6, 1.2, { scrap: true });
+  if (e.type === 'C') { explode(cx, e.y + h - 6, 1.2, { scrap: true }); blowApart(e, how); }
   else {   // flyers fall burning and blow up where they land
     burst(P.sparks, cx, cy, 1); burst(P.scrap, cx, cy, 1); SFX.hit(); shake = Math.max(shake, 2);
     wrecks.push({ type: e.type, x: e.x, y: e.y, vx: (e.type === 'A' ? -70 : rnd(-30, 30)) + (how === 'blast' ? rnd(-60, 60) : 0), vy: how === 'blast' ? -120 : -40, t: 0, spin: 0 });
@@ -386,6 +388,27 @@ function killEnemy(e, how) {
   const roll = Math.random();
   if (roll < 0.03 && lives < 5) drops.push({ type: 'hat', x: cx - 3, y: e.y, vy: -60, t: 0 });
   else if (roll < 0.14) drops.push({ type: pick(['rapid', 'spread', 'badge']), x: cx - 3, y: e.y, vy: -60, t: 0 });
+}
+/** the 3D walker comes apart: head, body and both legs fly off, tumbling, bounce, burn, then pop */
+function blowApart(e, how) {
+  const k = how === 'blast' ? 1.4 : 1, px = e.x + 13;
+  for (const p of WALKER_PARTS) {
+    const side = p.cx - 13, up = p.part === 'head' ? 1.5 : p.part === 'body' ? 0.9 : 0.6;
+    parts.push({ p, x: px - side * Math.cos(e.yaw), y: e.y + 30 - p.cz, vx: (-side * 6 + rnd(-50, 50)) * k - e.dir * 20, vy: -rnd(130, 190) * up * k,
+      turn: e.yaw, tilt: 0, vt: rnd(-14, 14), vl: rnd(-12, 12), t: 0, life: rnd(1.4, 2.2), bounces: 0 });
+  }
+}
+function updateParts(dt) {
+  for (const q of parts) {
+    q.t += dt; q.vy += 460 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.turn += q.vt * dt; q.tilt += q.vl * dt;
+    if ((q.t * 30 | 0) % 3 === 0) ps.burst(P.fire, q.x, q.y); if ((q.t * 12 | 0) % 4 === 0) ps.burst(P.smoke, q.x, q.y - 2);
+    if (q.vy > 0 && terrain.solidAt(q.x, q.y + q.p.r * 0.6)) {        // hit the ground: bounce, lose spin, kick dirt
+      q.y -= q.vy * dt; q.vy *= -0.42; q.vx *= 0.6; q.vt *= 0.55; q.vl *= 0.5; q.bounces++; burst(P.puff, q.x, q.y + q.p.r * 0.6, 1);
+      if (Math.abs(q.vy) < 30) { q.vy = 0; q.vx *= 0.8; q.vl = 0; q.tilt = Math.round(q.tilt / (Math.PI / 2)) * (Math.PI / 2); }
+    }
+    if (q.t > q.life || q.y > H + 20) { q.dead = true; if (q.y < H) explode(q.x, q.y, 0.45, { scrap: true, crater: 0.5, fire: q.p.part === 'body' }); }
+  }
+  parts = parts.filter((q) => !q.dead);
 }
 function hurtPlayer() {
   if (player.inv > 0 || player.dead > 0) return;
@@ -476,7 +499,7 @@ function update(dt) {
 
 function spawnEnemy(type, x) {
   const e = { type, x, alive: true, flash: 0, t: rnd(0, 6), hp: 1, vy: 0 };
-  if (type === 'C') Object.assign(e, { y: GROUND - 32, hp: wave >= 3 ? 2 : 1, sp: 12 + wave * 2, fireT: rnd(0.8, 2), stop: 0 });
+  if (type === 'C') Object.assign(e, { y: GROUND - 32, hp: wave >= 3 ? 2 : 1, sp: 12 + wave * 2, fireT: rnd(0.8, 2), stop: 0, dir: -1, yaw: YAW_L, turnCd: 0 });
   else if (type === 'B') Object.assign(e, { hy: Math.round(rnd(40, 92)), off: rnd(100, 210), fireT: rnd(1.2, 2.4) });
   else Object.assign(e, { by: Math.round(rnd(26, 52)), dive: -1, fired: false });
   if (type !== 'C') e.y = type === 'B' ? e.hy : e.by;
@@ -505,12 +528,20 @@ function updateEnemy(e, dt) {
   const canShoot = player.dead <= 0 && e.x < camX + W - 8 && e.x > camX + 4;
   if (e.type === 'C') {
     if (e.stop > 0) e.stop -= dt;
-    const landed = stepBody(e, e.stop > 0 ? 0 : -e.sp * dt, 6, w - 5, h);
+    // the 3D walker turns round when the cowboy gets behind it: it stops, swings through facing the camera, then comes back
+    e.turnCd -= dt;
+    const behind = (player.wx + 14 - (e.x + w / 2)) * e.dir;
+    if (player.dead <= 0 && behind < -30 && e.turnCd <= 0) { e.dir = -e.dir; e.turnCd = 1.2; say(e, pick(['HOLD ON', 'RECALCULATING', 'WAIT WHAT']), 1.1); }
+    const goal = e.dir < 0 ? YAW_L : YAW_R, turning = Math.abs(goal - e.yaw) > 0.05;
+    e.yaw += Math.max(-TURN_RATE * dt, Math.min(TURN_RATE * dt, goal - e.yaw));
+    const landed = stepBody(e, e.stop > 0 || turning ? 0 : e.dir * e.sp * dt, 6, w - 5, h);
     if (landed) { burst(P.puff, e.x + w / 2, e.y + h, 1); shake = Math.max(shake, 1); }
     if (e.y > H) { e.alive = false; return; }
     e.fireT -= dt * (0.7 + 0.08 * wave);
-    if (e.fireT <= 0 && canShoot && ahead > 20) { e.fireT = rnd(1.4, 2.6); e.stop = 0.45; enemyBolt(e.x - 1, e.y + 12, -(85 + wave * 8), 0); burst(P.zap, e.x, e.y + 12, 1); }
-    if ((e.t * 4 | 0) % 2 === 0) for (let j = 0; j < h - 4; j += 2) if (terrain.kindAt(e.x + 2, e.y + j) === 2) { const took = terrain.carve(e.x + 2, e.y + j, 2, { heat: 0 }); if (took.length) burst(P.wood, e.x + 2, e.y + j, 1); break; }   // chews barricades
+    const mx = e.dir < 0 ? e.x - 1 : e.x + w + 1;   // the cannon's muzzle, whichever way it faces
+    if (e.fireT <= 0 && canShoot && !turning && -ahead * e.dir > 20) { e.fireT = rnd(1.4, 2.6); e.stop = 0.45; enemyBolt(mx, e.y + 12, e.dir * (85 + wave * 8), 0); burst(P.zap, mx, e.y + 12, 1); }
+    const fx = e.dir < 0 ? e.x + 2 : e.x + w - 2;
+    if ((e.t * 4 | 0) % 2 === 0) for (let j = 0; j < h - 4; j += 2) if (terrain.kindAt(fx, e.y + j) === 2) { const took = terrain.carve(fx, e.y + j, 2, { heat: 0 }); if (took.length) burst(P.wood, fx, e.y + j, 1); break; }   // chews barricades
   } else if (e.type === 'B') {
     const tx = Math.min(camX + W - 24, player.wx + e.off), d = tx - e.x;
     e.x += Math.max(-46, Math.min(30, d * 1.2)) * dt;
@@ -658,7 +689,7 @@ function updateShots(dt) {
 function updateFx(dt) {
   ps.update(dt, terrain);
   if (terrain) terrain.tick(dt);
-  updateWrecks(dt);
+  updateWrecks(dt); updateParts(dt);
   for (const f of fires) {   // wreck fires: flames, embers and smoke, then they gutter out
     f.t += dt; const k = 1 - f.t / f.life;
     if (Math.random() < 0.7 * k * f.size + 0.15) ps.burst(P.fire, f.x + rnd(-3, 3), f.y);
@@ -718,6 +749,8 @@ function drawRuns(r, s, x, y, o = {}) {
   }
   B.style({ emis: 0 });
 }
+/** a baked sprite stack frame, placed by its own anchor point (the ground point, or a part's centre) */
+const drawStack = (r, f, x, y, o) => drawRuns(r, f, x - f.ox, y - f.oy, o);
 const cowLegs = () => !player.ground ? (player.vy < 0 ? 'jumpU' : 'jumpD') : player.landT > 0 ? 'land' : player.moving ? 'walk' + player.frame : 'idle' + (((stateT * 1.4) | 0) % 2);
 const cowAim = () => (input.up ? 'up' : input.high ? 'high' : player.aimT > 0 ? (player.lastAim || 'high') : 'mid');
 const GLOW = (c) => lin(c);
@@ -747,7 +780,9 @@ function render(r) {
     if (D.boom && D.t < 0.15) drawRuns(r, POW, cx + DUEL_COW + 48, GROUND - PH * 2 + 26, { sc: 2, emit: 'ywc' });
     if (!D.boom) {
       const ex = cx + DUEL_EN, ey = GROUND - 64 + (D.phase === 'wait' ? Math.round(Math.sin(D.t * 3)) : 0);
-      drawRuns(r, ENS.C[D.zap > 0 ? 4 : 0].l, ex, ey, { sc: 2, emit: 'ol' });
+      const spin = D.phase === 'intro' ? Math.max(0, 1 - D.t / 1.3) : 0, ease = spin * spin * (3 - 2 * spin);
+      const f = WALKER3D[D.zap > 0 ? 4 : 0][turnIndex(YAW_L - ease * Math.PI * 1.5)];
+      drawRuns(r, f, ex + 26 - f.ox * 2, ey + 60 - f.oy * 2, { sc: 2, emit: 'ol' });
       r.addLight({ x: ex + 22, y: ey + 10, color: LC.red, intensity: 0.9, radius: 30, kind: 'glow', gi: 0 });
       if (D.zap > 0) { B.style({ z: Z.ACTOR - 0.02, emis: 255 }); for (let x = cx + DUEL_COW + 56; x < ex; x += 2) B.rect(x, ey + 24 + ((x / 2) % 3) - 1, 2, 1, HEX.l); B.style({ emis: 0 }); r.addLight({ x: (cx + DUEL_COW + ex) / 2, y: ey + 24, color: LC.teal, intensity: 1.6, radius: 80, kind: 'glow', gi: 0 }); }
     }
@@ -755,12 +790,14 @@ function render(r) {
     for (const d of drops) { drawRuns(r, PWS[d.type], d.x, d.y + (d.vy ? 0 : Math.round(Math.sin(d.t * 8))), { emit: 'yw' }); r.addLight({ x: d.x + 3, y: d.y + 3, color: LC.gold, intensity: 0.5, radius: 18, kind: 'glow', gi: 0 }); }
     for (const e of enemies) {
       if (!e.alive) continue;
-      drawRuns(r, ENS[e.type][enFrame(e)].r, e.x, e.y, { white: e.flash > 0, emit: EMIT_LETTERS[e.type] });
+      if (e.type === 'C') drawStack(r, WALKER3D[enFrame(e)][turnIndex(e.yaw)], e.x + 13, e.y + 30, { white: e.flash > 0, emit: EMIT_LETTERS.C });
+      else drawRuns(r, ENS[e.type][enFrame(e)].r, e.x, e.y, { white: e.flash > 0, emit: EMIT_LETTERS[e.type] });
       if (e.hp > 1) { B.style({ z: Z.ACTOR, emis: 120 }); B.rect(e.x + 12, e.y - 3, 3, 1, HEX.c); B.style({ emis: 0 }); }
-      if (e.type === 'C') r.addLight({ x: e.x + 11, y: e.y + 5, color: LC.red, intensity: 0.7, radius: 22, kind: 'glow', gi: 0 });
+      if (e.type === 'C') r.addLight({ x: e.x + 13 + Math.cos(e.yaw) * -4, y: e.y + 5, color: LC.red, intensity: 0.7, radius: 22, kind: 'glow', gi: 0 });
       else if (e.type === 'B') r.addLight({ x: e.x + 7, y: e.y + 6, color: LC.teal, intensity: 0.5, radius: 18, kind: 'glow', gi: 0 });
       else r.addLight({ x: e.x + 15, y: e.y + 6, color: LC.warm, intensity: 0.7, radius: 18, kind: 'glow', gi: 0 });
     }
+    for (const q of parts) { drawStack(r, partFrame(q.p, q.turn, q.tilt), q.x, q.y, { white: q.t < 0.08, emit: EMIT_LETTERS.C }); if (q.p.part === 'head') r.addLight({ x: q.x, y: q.y, color: LC.red, intensity: 0.6 * (1 - q.t / q.life), radius: 16, kind: 'glow', gi: 0 }); }
     for (const k of wrecks) {
       const s = k.type === 'S' ? SAUCER[0] : ENS[k.type][0].r;
       drawRuns(r, s, k.x, k.y, { white: ((k.t * 16) | 0) % 2 === 0, emit: EMIT_LETTERS[k.type] });
@@ -896,4 +933,6 @@ app.renderer.setAutoQuality?.(true);
 app.start();
 canvas.focus();
 window.CG = { app, input, get state() { return state; }, newGame, explode: (x, y, s) => explode(x, y, s), setWave: (w) => { wave = w; startWave(); }, player, get camX() { return camX; },
+  quiet() { spawns = []; for (const e of enemies) e.alive = false; },
+  get enemies() { return enemies; }, get parts() { return parts; }, spawn: (t, x) => { const e = spawnEnemy(t, x); enemies.push(e); return e; }, kill: (e, how) => killEnemy(e, how),
   clearWave() { spawns = []; for (const e of enemies) killEnemy(e, 'shot'); camX = camEnd(); player.wx = camX + 120; } };
