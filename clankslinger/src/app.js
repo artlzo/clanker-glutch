@@ -108,8 +108,8 @@ const REAR_END = 2.1, REAR_UP = 0.5, REAR_DOWN = 1.6, REAR_A = 0.58;
 function actPose(p) {
   const f = S.fire, r = S.rear;
   const aimed = aimOn() ? armAim() : null;
-  if (f) { const t = f.t, from = aimed !== null ? aimed : PS.hands === 'gun' ? PS.aim : -10, to = aimed !== null ? aimed : PS.hands === 'gun' ? PS.aim : 0, up = ease(t / 0.22) * (1 - ease((t - 1.2) / 0.3));
-    const W5 = FIRE[f.wpn]; let kick = 0, flash = false; for (const ts of W5.shots) if (t >= ts) { kick += W5.kick * Math.exp(-(t - ts) * 12); if (t - ts < 0.07) flash = true; }
+  if (f) { const t = f.t, from = aimed !== null ? aimed : PS.hands === 'gun' ? PS.aim : -10, to = aimed !== null ? aimed : PS.hands === 'gun' ? PS.aim : 0, up = ease(t / (f.q ? 0.05 : 0.22)) * (1 - ease((t - (f.q ? f.end - 0.3 : 1.2)) / 0.3));   // v26.10: game mode's quick fire raises the arm at once
+    const W5 = FIRE[f.wpn]; let kick = 0, flash = false; for (const ts of (f.shots || W5.shots)) if (t >= ts) { kick += W5.kick * Math.exp(-(t - ts) * 12); if (t - ts < 0.07) flash = true; }
     if (SWING[f.wpn]) { const sw = swingAt(f.wpn, t, from); p.hands = 'gun'; p.both = false; p.wpn = f.wpn; p.aim = sw.aim; p.empty = sw.empty; p.flash = false;
       if (PS.hands !== 'gun' && (t < 0.1 || t > W5.end - 0.08)) p.hands = PS.hands; }
     else { p.both = PS.hands === 'both'; p.hands = 'gun'; p.wpn = f.wpn; p.aim = Math.round((from + (to - from) * up + kick * up) / 3) * 3; p.shot = Math.round((from + (to - from) * up) / 3) * 3; p.flash = flash;
@@ -286,7 +286,7 @@ function step(dt) {
     if (isRig() && RD.rig === 'rocket' && Math.random() < dt * 26) { const ex = S.x - BOX - 3, ey = GROUND + 1 - FH + rnd(63, 69); S.smoke.push({ x: ex, y: ey, vx: -rnd(20, 50), vy: rnd(-12, -2), age: 0, life: rnd(0.3, 0.7), s: Math.random() < 0.3 ? 2 : 1, c: Math.random() < 0.25 ? rgb(RGB.o) : null }); }
     if (v.cam === 'static' && S.x - (isRig() ? BOX : 0) > CAM_STATIC + W + 4) S.wait = 1.2;
   }
-  if (S.fire) { const f = S.fire, W5 = FIRE[f.wpn]; f.t += dt; while (f.n < W5.shots.length && f.t >= W5.shots[f.n]) { f.n++; if (SWING[f.wpn]) { swingRide(f.wpn); continue; } S.glow = f.wpn === 'shot' || f.wpn === 'lever' ? 0.14 : 0.09; S.gcol = f.wpn === 'blast' ? RGB.l : f.wpn === 'tesla' ? RGB['-'] : R.FIRE[9]; puff(f.wpn); if (f.wpn === 'shot') S.shake = 0.14; if (f.wpn === 'lever') S.shake = Math.max(S.shake, 0.08); } if (f.t > W5.end) S.fire = null; }
+  if (S.fire) { const f = S.fire, W5 = f.q ? f : FIRE[f.wpn]; f.t += dt; while (f.n < W5.shots.length && f.t >= W5.shots[f.n]) { f.n++; if (SWING[f.wpn]) { swingRide(f.wpn); continue; } S.glow = f.wpn === 'shot' || f.wpn === 'lever' ? 0.14 : 0.09; S.gcol = f.wpn === 'blast' ? RGB.l : f.wpn === 'tesla' ? RGB['-'] : R.FIRE[9]; puff(f.wpn); if (f.wpn === 'shot') S.shake = 0.14; if (f.wpn === 'lever') S.shake = Math.max(S.shake, 0.08); } if (f.t > W5.end) S.fire = null; }
   if (S.gfire) { const gf = S.gfire, Q = GUNS[gf.rig]; gf.t += dt; while (gf.n < Q.n && gf.t >= gf.n * Q.gap) { gf.n++; gunShot(gf.rig); } if (gf.t > (Q.n - 1) * Q.gap + 0.45 || gf.rig !== RD.rig) S.gfire = null; }
   S.gglow = Math.max(0, (S.gglow || 0) - dt);
   S.shake = Math.max(0, (S.shake || 0) - dt);
@@ -515,7 +515,7 @@ function nudgeAim(dx, dy) { if (!AIM.pt) { const m = S.muzzle || [S.x + 30, GROU
 { const cv = document.getElementById('screen');
   cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || !(aimOn() || e.buttons)) return; const keep = AIM.idle; aimFromEvent(e); AIM.idle = e.buttons ? 0 : keep; AIM.over = true; });   // v20.1: hovering no longer steers his shots; a click or the arrows do, for five seconds
   cv.addEventListener('pointerleave', () => { AIM.over = false; });
-  cv.addEventListener('pointerdown', e => { if (B.mode === 'build') return; aimFromEvent(e); AIM.over = true; AIM.kick = 0.2; fire(); }); }
+  cv.addEventListener('pointerdown', e => { if (B.mode === 'build') return; aimFromEvent(e); AIM.over = true; AIM.kick = 0.2; if (PLAY.on) { PLAY.mouse = true; playFire(); } else fire(); }); }   // v26.10: in game mode a held click keeps firing
 /* the crosshair, drawn on top at screen resolution */
 function drawAim(c) { if (!aimOn() || (!AIM.over && AIM.idle > 1.5)) return;
   const v = S.view || [0, 0, 1], x = Math.round((AIM.pt[0] - v[0]) * v[2]), y = Math.round((AIM.pt[1] - v[1]) * v[2]), r = 5 + Math.round(AIM.kick * 15), fade = AIM.over ? 1 : Math.max(0, 1 - (AIM.idle - 0.5));
@@ -2107,6 +2107,7 @@ window.addEventListener('keydown', e => { if (GAL.open) { if (e.key === 'Escape'
     else if (e.key === 'Tab') { const f = [...$('gallery').querySelectorAll('button,select')].filter(b => !b.closest('[hidden]')); const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }
     else e.stopImmediatePropagation(); return; }
   const tg = e.target && e.target.closest ? e.target : null; if (tg && tg.closest('input,textarea,select,[role=tab]')) return;
+  if (PLAY.on) return;   // v26.10: game mode keeps its keys to itself
   if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); galOpen(); } }, true);
 /* one sheet of every card, for the patch notes */
 function galSheet(cols, k) { const was = GAL.open; GAL.t = 0.4; const deck = galDeal(), cells = deck.map((d, i) => { const m = d.mk(); return { d, m, F: m.frame(0) }; });
@@ -2245,5 +2246,84 @@ addEventListener('keydown', e => { if (!tlShown()) return;   // while the title 
   else if ((e.key === 'Enter' || e.key === ' ') && onBtn) return;
   else if (e.key === 'Escape') e.preventDefault();
   e.stopPropagation(); }, true);
+/* ==== v26.10: two modes. Demo mode is the playground (every button, the Wardrobe, the Gallery, every shortcut). Game mode is just playing:
+   the HP box, a weapon bar and a pause button; Space jumps, Z J Enter or F fire (tap for one shot, hold to keep firing), arrows or WASD aim, Q and E switch weapons ==== */
+const PLAY = { on: false, held: new Set(), mouse: false, touch: false, buf: 0, dirAim: false, hintT: 0, popT: 0 };
+const PGAP = { rev: 0.3, shot: 0.6, lever: 0.44, blast: 0.16, tesla: 0.24 };   // seconds of ride time between shots when the trigger is held
+const PKEY = { fire: ['z', 'j', 'enter', 'f', 'x'], up: ['arrowup', 'w'], down: ['arrowdown', 's'], fwd: ['arrowright', 'd'] };
+const pHeld = k => PKEY[k].some(x => PLAY.held.has(x));
+function playFire() { if (B.mode === 'build' || tlShown()) return; const w = RD.wpn;
+  if (SWING[w]) { if (!S.fire) fire(); return; }   // the whip, saber and grenades keep their wind-up
+  const f = S.fire;
+  if (!f || !f.q) { if (f) return; S.fire = { t: 0, n: 0, wpn: w, q: true, shots: [0.03], end: 0.93 }; if (!S.playing) { S.playing = true; syncPlay(); } return; }
+  f.wpn = w; const last = f.shots[f.shots.length - 1];
+  if (f.n === f.shots.length && f.t >= last + PGAP[w]) { f.shots.push(f.t); f.end = f.t + 0.9; } }
+function playAim() { const up = pHeld('up') || PLAY.held.has('x'), dn = pHeld('down'), fw = pHeld('fwd');
+  const a = PLAY.held.has('x') ? 45 : up && fw ? 45 : up ? 90 : dn && fw ? -20 : dn ? -40 : null;
+  if (a === null) { if (PLAY.dirAim) { AIM.pt = null; PLAY.dirAim = false; } return; }
+  const m = S.muzzle || [S.x + 30, GROUND - 64], r = a * Math.PI / 180; AIM.pt = [m[0] - (S.cam || 0) + Math.cos(r) * 64, m[1] - Math.sin(r) * 64]; AIM.idle = 0; AIM.over = true; PLAY.dirAim = true; }
+{ const s0 = step; step = function (dt) {
+    if (PLAY.on) { playAim(); if (PLAY.held.size && PKEY.fire.some(x => PLAY.held.has(x)) || PLAY.mouse || PLAY.touch) playFire();
+      if (PLAY.buf > 0) { PLAY.buf -= dt; if (!S.jump && !S.rear) { jump(); if (S.jump) PLAY.buf = 0; } } }
+    s0(dt); }; }
+function playWpn(d) { const o = RIDE.wpn.opts.map(x => x[0]), i = o.indexOf(RD.wpn); setRide('wpn', o[(i + d + o.length) % o.length]); }
+/* the weapons, drawn big from the same pixel art he carries */
+const wpnArtCache = {};
+function wpnArt(kind) { if (wpnArtCache[kind]) return wpnArtCache[kind];
+  const g = PX(32, 13); g.ox = 9; g.oy = 6; drawGun(g, 0, 0, 1, 0, kind); const o = outline(g);
+  let x0 = 99, y0 = 99, x1 = -1, y1 = -1; o.forEach((r, y) => r.forEach((c, x) => { if (c !== '.') { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); } }));
+  const cv = document.createElement('canvas'); cv.width = x1 - x0 + 1; cv.height = y1 - y0 + 1; const c = cv.getContext('2d');
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const ch = o[y][x]; if (ch === '.') continue; c.fillStyle = PAL[ch] || PAL.k; c.fillRect(x - x0, y - y0, 1, 1); }
+  return wpnArtCache[kind] = cv; }
+function wpnCanvas(kind, k) { const a = wpnArt(kind), cv = document.createElement('canvas'); cv.width = a.width; cv.height = a.height; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(a, 0, 0);
+  cv.style.width = a.width * k + 'px'; cv.style.height = a.height * k + 'px'; cv.className = 'wart'; return cv; }
+$('hud').insertAdjacentHTML('beforeend', `<div id="wbar" class="px" role="group" aria-label="Weapons"><kbd>Q</kbd><div class="wslots"></div><kbd>E</kbd><b id="wname"></b></div><div id="wpop" class="px" aria-hidden="true"><div class="wp-art"></div><b></b></div>
+  <p id="ghint" class="px" role="note"><span><kbd>Space</kbd> Jump</span><span><kbd>Z</kbd> Fire, hold for more</span><span><kbd>↑</kbd> Aim up</span><span><kbd>X</kbd> Diagonal</span><span><kbd>Q</kbd><kbd>E</kbd> Weapon</span><span><kbd>Esc</kbd> Pause</span></p>`);
+for (const [w, name] of RIDE.wpn.opts) { const b = document.createElement('button'); b.type = 'button'; b.className = 'wslot'; b.dataset.w = w; b.setAttribute('aria-label', name); b.appendChild(wpnCanvas(w, innerWidth < 760 || matchMedia('(pointer:coarse)').matches ? 2 : 3));
+  b.onclick = () => setRide('wpn', w); $('wbar').querySelector('.wslots').appendChild(b); }
+let wbarW = null;
+function syncWbar() { const w = RD.wpn; for (const b of document.querySelectorAll('#wbar .wslot')) b.setAttribute('aria-pressed', b.dataset.w === w); $('wname').textContent = WEAPONS[w];
+  if (wbarW !== null && wbarW !== w && PLAY.on) { const p = $('wpop'), a = p.querySelector('.wp-art'); a.replaceChildren(wpnCanvas(w, innerWidth < 560 ? 4 : 6)); p.querySelector('b').textContent = WEAPONS[w];
+    p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); clearTimeout(PLAY.popT); PLAY.popT = setTimeout(() => p.classList.remove('on'), 1100); }
+  wbarW = w; }
+{ const r0 = setRide; setRide = function (k, v) { r0(k, v); if (k === 'wpn') syncWbar(); }; }
+/* switching modes: saved, shown on the title, in the pause menu and as a button in demo mode */
+ICON.joy = ['............', '.....##.....', '....####....', '....####....', '.....##.....', '.....##.....', '.....##.....', '.##########.', '#..........#', '#.##....##.#', '#..........#', '.##########.'];
+$('hud').querySelector('.hud-tr').insertAdjacentHTML('afterbegin', rb(['h-mode', 'joy', 'Game mode', 'sm']));
+$('tl-ride').insertAdjacentHTML('afterend', `<button type="button" id="tl-demo">${icon('grid')}<span>Demo</span></button>`);
+$('tl-ride').querySelector('span').textContent = 'Play';
+$('pz-keys').insertAdjacentHTML('afterend', `<button type="button" id="pz-mode">${icon('grid')}<span>Demo mode</span></button>`);
+function setPlay(on, quiet) { PLAY.on = !!on && UI === 'game'; document.body.classList.toggle('play', PLAY.on); try { localStorage.setItem('saddle-play', PLAY.on ? '1' : '0'); } catch (e) {}
+  PLAY.held.clear(); PLAY.mouse = PLAY.touch = false; if (PLAY.dirAim) { AIM.pt = null; PLAY.dirAim = false; }
+  $('pz-mode').innerHTML = icon(PLAY.on ? 'grid' : 'joy') + `<span>${PLAY.on ? 'Demo mode' : 'Game mode'}</span>`;
+  for (const id of ['pz-ward', 'pz-gal', 'pz-notes']) $(id).hidden = PLAY.on;
+  if (PLAY.on) { if (B.mode === 'build') setMode('ride'); if (S.fire && !S.fire.q) S.fire = null; wbarW = RD.wpn; syncWbar(); playHint(); }
+  syncHud(); if (!quiet) toast(PLAY.on ? 'Game mode' : 'Demo mode'); }
+function playHint() { const h = $('ghint'); h.classList.add('on'); clearTimeout(PLAY.hintT); PLAY.hintT = setTimeout(() => h.classList.remove('on'), 7000); }
+$('h-mode').onclick = () => { setPlay(true); if (document.activeElement) document.activeElement.blur(); };
+$('pz-mode').onclick = () => { const on = !PLAY.on; pzClose(true); setPlay(on); if (document.activeElement) document.activeElement.blur(); };
+$('tl-demo').onclick = e => { e.stopPropagation(); tlClose(); if (B.mode === 'build') setMode('ride'); reset(); setPlay(false); S.playing = true; syncPlay(); $('h-mode').focus({ preventScroll: true }); };
+{ const r0 = tlRide; tlRide = function () { r0(); setPlay(true, true); if (document.activeElement) document.activeElement.blur(); PLAY.fresh = true; setTimeout(() => { PLAY.fresh = false; }, 0); }; }   // the Enter that started the ride doesn't also fire
+$('tl-ride').onclick = e => { e.stopPropagation(); tlRide(); };
+{ const s0 = syncHud; syncHud = function () { s0(); if (UI !== 'game') return; const p = PLAY.on;
+    if (p) { $('h-fire').querySelector('span').textContent = 'Fire'; $('h-swap').hidden = false; } } }
+{ const z = $('h-fire'), on = v => e => { if (!PLAY.on) return; PLAY.touch = v; if (v) { e.preventDefault(); playFire(); } };
+  z.addEventListener('pointerdown', on(true)); for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) z.addEventListener(ev, on(false));
+  const f0 = z.onclick; z.onclick = e => { if (!PLAY.on) f0(e); }; }
+addEventListener('pointerup', () => { PLAY.mouse = false; }); addEventListener('blur', () => { PLAY.held.clear(); PLAY.mouse = PLAY.touch = false; });
+/* the game mode keys. They wait while the title, pause menu, settings or gallery are up */
+addEventListener('keydown', e => { if (!PLAY.on || PLAY.fresh || UI !== 'game' || tlShown() || pzShown() || GAL.open || document.body.classList.contains('menu')) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key.toLowerCase();
+  if (k === 'escape' || k === 'tab' || k.startsWith('f') && k.length > 1) return;   // Esc pauses as before; Tab and F-keys stay the browser's
+  e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+  PLAY.held.add(k === ' ' ? 'space' : k);
+  if (k === ' ') { if (S.jump || S.rear) PLAY.buf = 0.3; else jump(); }
+  else if (PKEY.fire.includes(k)) { playAim(); playFire(); }
+  else if (k === 'q') playWpn(-1); else if (k === 'e') playWpn(1);
+  else if (k === 'r') rearUp(); else if (k === 'v') gunFire(); else if (k === 'p') pzOpen(); else if (k === '?' || k === 'h') playHint(); }, true);
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); PLAY.held.delete(k === ' ' ? 'space' : k); if (PLAY.on && !e.metaKey) e.stopImmediatePropagation(); }, true);
+/* the keys pane lists the game mode keys first */
+$('pane-keys').querySelector('.keyl').insertAdjacentHTML('beforebegin', `<h3 class="px">Game mode keys</h3><dl class="keyl">${[['Space', 'Jump (press just before landing to jump again)'], ['Z J Enter F', 'Fire: tap for one shot, hold to keep firing'], ['↑ or W', 'Aim straight up'], ['↑ → or X', 'Aim diagonally up'], ['↓ or S', 'Aim low'], ['Click', 'Aim and fire there; hold to keep firing'], ['Q E', 'Previous, next weapon'], ['R', 'Rear up'], ['Esc or P', 'Pause']].map(([k, d]) => `<dt><kbd>${k}</kbd></dt><dd>${d}</dd>`).join('')}</dl><h3 class="px">Demo mode keys</h3>`);
+setPlay(false, true); wbarW = RD.wpn; syncWbar();
 tlOpen();
 ldDone();
