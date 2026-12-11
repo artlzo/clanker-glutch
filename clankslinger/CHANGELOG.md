@@ -2,6 +2,7 @@
 
 Newest first. The same list shows on the page, under Changelog in `src/page.html`; add each new line there too.
 
+- **v26.5** (Dec 10, 2026): A Save button on every gallery card: a crisp PNG of the frame at 4× to 16×, a sprite sheet of one motion cycle with a JSON, or a WebM or MP4 video of about 4 seconds. Uses the gallery's Light and Motion; backdrop clear, card colour or green screen.
 - **v26.4** (Dec 10, 2026): Holo foil trading cards for all 12 kyber gems in the gallery. Point at one and it leans.
 - **v26.3** (Dec 10, 2026): Gem pickups get pull-in, homing sparkles, heal crosses, a power-up aura, a gold pillar for full HP and a hex shield for +1 life.
 - **v26.2** (Dec 10, 2026): The loading dots are real full stops in the same font as Loading, on the same line.

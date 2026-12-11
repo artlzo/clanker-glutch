@@ -1721,19 +1721,22 @@ function galBuild() {
     <label class="gf"><span>Light</span><select id="g-tod">${Object.keys(TOD).map(k => `<option value="${k}">${TOD[k].name}</option>`).join('')}</select></label>
     <label class="gf"><span>Motion</span><select id="g-mot">${GMOT.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
     <label class="gf"><span>Jump to</span><select id="g-sec"></select></label>
-    <span class="gbtns"><button type="button" class="gbtn go" id="g-shuf">${icon('dice')}<span>Shuffle</span></button><button type="button" class="gbtn" id="g-close" aria-label="Close the gallery">${icon('cross')}<span>Close</span></button></span></div><div id="g-body" class="gbody"></div></div>`);
+    <label class="gf"><span>Save size</span><select id="g-scale">${[4, 8, 12, 16].map(n => `<option value="${n}"${n === GREC.scale ? ' selected' : ''}>${n}×</option>`).join('')}</select></label>
+    <label class="gf"><span>Backdrop</span><select id="g-bg">${GBG.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
+    <span class="gbtns"><button type="button" class="gbtn go" id="g-shuf">${icon('dice')}<span>Shuffle</span></button><button type="button" class="gbtn" id="g-close" aria-label="Close the gallery">${icon('cross')}<span>Close</span></button></span></div><div id="g-body" class="gbody"></div>${recMenuHtml()}</div>`);
     g = $('gallery'); if (!g) return null;
     $('g-tod').onchange = e => { GAL.tod = e.target.value; g.dataset.tod = GAL.tod; galFill(false); }; $('g-mot').onchange = e => { GAL.motion = e.target.value; galFill(false); };
     $('g-shuf').onclick = () => galFill(true); $('g-close').onclick = galClose;
+    recWire();   // v26.5
     $('g-sec').onchange = e => { const h = $('gs' + e.target.value); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; }
   return g; }
 let galIO = null;
 function galFill(deal) {
   const body = $('g-body'); if (!body) return; if (deal || !GAL.deck) GAL.deck = galDeal();
-  const narrow = (window.innerWidth || 1000) < 560; GAL.cards = []; GAL.vis.clear(); if (galIO) galIO.disconnect();
+  recShut(); const narrow = (window.innerWidth || 1000) < 560; GAL.cards = []; GAL.vis.clear(); if (galIO) galIO.disconnect();
   let html = '', sec = '', ns = 0; const secs = [], count = {}; for (const d of GAL.deck) count[d.sec] = (count[d.sec] || 0) + 1;
   GAL.deck.forEach((d, i) => { if (d.sec !== sec) { if (sec) html += '</div></section>'; sec = d.sec; secs.push(sec); html += `<section><h3 class="px" id="gs${ns++}">${sec}<small>${count[sec]}</small></h3><div class="ggrid">`; }
-    html += `<figure class="gcard"><canvas id="gc${i}" width="1" height="1"></canvas><figcaption><b>${d.title}</b><span>${d.sub}</span></figcaption></figure>`; });
+    html += `<figure class="gcard"><canvas id="gc${i}" width="1" height="1"></canvas><figcaption><b>${d.title}</b><span>${d.sub}</span></figcaption><button type="button" class="gsave" data-i="${i}" aria-haspopup="menu" aria-label="Save ${d.title}">${icon('save')}<span>Save</span></button></figure>`; });   // v26.5: Save button
   body.innerHTML = html + '</div></section>'; if ($('g-sec')) $('g-sec').innerHTML = secs.map((n, j) => `<option value="${j}">${n}</option>`).join('');
   GAL.deck.forEach((d, i) => { if (d.holo) { const cv = $('gc' + i); if (!cv) return; const H = holoCard(d.holo, d.no); cv.width = H.ow; cv.height = H.oh; if (cv.style) cv.style.width = H.ow * 2 + 'px';   // v26.4
       const c = cv.getContext('2d'), C = { i, cv, c, holo: H, img: c.createImageData(H.ow, H.oh), dx: 0, dy: 0, tx: 0, ty: 0, drawn: false }; galHoloHook(C); GAL.cards.push(C); return; }
@@ -1760,11 +1763,11 @@ function galLoop(now) { if (!GAL.open) return; GAL.raf = requestAnimationFrame(g
 function galOpen() { const g = galBuild(); if (!g || GAL.open) return; closeMenu(); GAL.open = true; GAL.was = S.playing; S.playing = false; syncPlay();
   GAL.tod = E.tod in TOD ? E.tod : 'day'; if ($('g-tod')) $('g-tod').value = GAL.tod; if ($('g-mot')) $('g-mot').value = GAL.motion;
   g.hidden = false; g.dataset.tod = GAL.tod; document.body.classList.add('gal'); galFill(false); GAL.last = 0; GAL.raf = requestAnimationFrame(galLoop); if ($('g-close')) $('g-close').focus(); }
-function galClose() { const g = $('gallery'); if (!GAL.open) return; GAL.open = false; cancelAnimationFrame(GAL.raf); if (g) g.hidden = true; document.body.classList.remove('gal');
+function galClose() { const g = $('gallery'); if (!GAL.open) return; recShut(); GAL.open = false; cancelAnimationFrame(GAL.raf); if (g) g.hidden = true; document.body.classList.remove('gal');
   if (galIO) galIO.disconnect(); GAL.cards = []; if (GAL.was) { S.playing = true; syncPlay(); } const b = $('h-gal') || $('m-gal'); if (b && b.focus) b.focus(); }
 $('h-gal').onclick = galOpen; if ($('m-gal')) $('m-gal').onclick = galOpen;
-window.addEventListener('keydown', e => { if (GAL.open) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); galClose(); }
-    else if (e.key === 'Tab') { const f = [...$('gallery').querySelectorAll('button,select')]; const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }
+window.addEventListener('keydown', e => { if (GAL.open) { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (!recShut(true)) galClose(); }   // v26.5: Esc closes the Save menu first
+    else if (e.key === 'Tab') { const f = [...$('gallery').querySelectorAll('button,select')].filter(b => !b.closest('[hidden]')); const i = f.indexOf(document.activeElement); if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); } }
     else e.stopImmediatePropagation(); return; }
   const tg = e.target && e.target.closest ? e.target : null; if (tg && tg.closest('input,textarea,select,[role=tab]')) return;
   if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); galOpen(); } }, true);
@@ -1774,6 +1777,79 @@ function galSheet(cols, k) { const was = GAL.open; GAL.t = 0.4; const deck = gal
   const c = out.getContext('2d'); c.fillStyle = 'rgb(26,14,17)'; c.fillRect(0, 0, out.width, out.height);
   cells.forEach((q, i) => { const x0 = (i % cols) * cw, y0 = Math.floor(i / cols) * ch, x = x0 + Math.round((cw - q.F.width) / 2), y = y0 + ch - 4 - q.F.height; if (q.m.glow) q.m.glow(c, x, y, i); c.drawImage(q.F, x, y); });
   GAL.open = was; return out; }
+
+/* ---- v26.5: Save from the gallery. Every card saves a crisp PNG of this frame, a sprite sheet of one motion cycle with a JSON, or a video clip.
+   Each art pixel becomes a whole block of screen pixels (Save size), nearest neighbour, never smoothed. Light and Motion come from the gallery's own picks ---- */
+ICON.save = ['.....##.....', '.....##.....', '.....##.....', '.....##.....', '.##..##..##.', '..##.##.##..', '...######...', '....####....', '.....##.....', '#..........#', '#..........#', '############'];
+const GREC = { scale: 8, bg: 'auto', rec: null, at: null };
+const GBG = [['auto', 'Clear, video on card'], ['clear', 'Clear'], ['card', 'Card colour'], ['green', 'Green screen']];
+const GCARDBG = { day: 'rgb(62,107,128)', sundown: 'rgb(122,74,58)', dusk: 'rgb(58,44,74)', night: 'rgb(18,22,38)' };   // the same colours as .gcard in styles.css
+const GMOTSEC = new Set(['Riders', 'Rigs', 'On foot']);   // the cards that follow the Motion pick; the rest keep their own idle
+const recSlug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const recMot = d => d.holo ? 'tilt' : GMOTSEC.has(d.sec) ? GAL.motion : 'idle';
+const recName = (d, tag, ext) => ['clankslinger', recSlug(d.title), recMot(d), GAL.tod, tag].filter(Boolean).join('-') + '.' + ext;
+function recBg(video, mp4) { const b = GREC.bg === 'auto' ? (video ? 'card' : 'clear') : GREC.bg;
+  return b === 'green' ? 'rgb(0,255,0)' : b === 'card' || (b === 'clear' && mp4) ? GCARDBG[GAL.tod] || GCARDBG.day : null; }   // MP4 has no alpha, so clear falls back to the card
+function recMime(mp4) { if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported || !HTMLCanvasElement.prototype.captureStream) return '';
+  return (mp4 ? ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1', 'video/mp4'] : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(t => MediaRecorder.isTypeSupported(t)) || ''; }
+function recCanvas(w, h, bg) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+  if (bg) { c.fillStyle = bg; c.fillRect(0, 0, w, h); } return cv; }
+function recBlit(out, src, x, y, s) { const c = out.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(src, 0, 0, src.width, src.height, x, y, src.width * s, src.height * s); }
+/* one frame of a card at gallery time t, drawn by the card's own code into a fresh canvas of the card's size; holo cards take a tilt instead */
+const recTilt = f => [Math.round(14 * Math.cos(f * 2 * Math.PI)), Math.round(9 * Math.sin(f * 2 * Math.PI))];
+function recArt(C, t, tilt) { const cv = document.createElement('canvas'); cv.width = C.cv.width; cv.height = C.cv.height; const c = cv.getContext('2d');
+  if (C.holo) { const img = c.createImageData(cv.width, cv.height), [dx, dy] = tilt || [C.dx, C.dy]; HOLO.render(C.holo, dx, dy, img.data); c.putImageData(img, 0, 0); return cv; }
+  const sv = [C.c, C.cv, GAL.t]; C.c = c; C.cv = cv; GAL.t = t; try { galCard(C); } finally { C.c = sv[0]; C.cv = sv[1]; GAL.t = sv[2]; } return cv; }
+/* one full cycle: the gait's own frames; breathe and hover get 8 steps of one breath or bob; holo cards 16 steps round a tilt */
+function recPlan(C) { const m = C.m;
+  if (C.holo) { const n = 16; return { n, fps: 4, art: i => recArt(C, 0, recTilt(i / n)) }; }
+  if (m.n > 1) return { n: m.n, fps: m.fps, art: i => recArt(C, (i + 0.5 - C.ph * 3) / m.fps) };
+  const P = 2 * Math.PI / (m.bob && !m.breath ? 2.2 : 2.4), n = 8; return { n, fps: n / P, art: i => recArt(C, i / n * P) }; }
+function recDl(blob, name) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; a.hidden = true; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); }
+function recPng(cv, name, then) { cv.toBlob(b => { if (b) recDl(b, name); if (then) then(); }, 'image/png'); }
+function recFrame(C, d) { const s = GREC.scale, src = recArt(C, GAL.t), out = recCanvas(src.width * s, src.height * s, recBg(false)); recBlit(out, src, 0, 0, s); recPng(out, recName(d, '', 'png')); return out; }
+function recSheet(C, d) { const P = recPlan(C), s = GREC.scale, fw = C.cv.width * s, fh = C.cv.height * s, bg = recBg(false);
+  const cols = Math.max(1, Math.min(P.n, Math.floor(16384 / fw))), rows = Math.ceil(P.n / cols), out = recCanvas(fw * cols, fh * rows, bg);   // one row, unless that is wider than a browser canvas allows
+  for (let i = 0; i < P.n; i++) recBlit(out, P.art(i), (i % cols) * fw, Math.floor(i / cols) * fh, s);
+  const meta = { name: d.title, detail: d.sub, motion: recMot(d), light: GAL.tod, layout: rows > 1 ? 'rows, left to right then down' : 'one row, left to right', frames: P.n, columns: cols, rows, frameWidth: fw, frameHeight: fh,
+    artWidth: C.cv.width, artHeight: C.cv.height, scale: s, fps: Math.round(P.fps * 100) / 100, loop: true, backdrop: bg || 'clear' };
+  recPng(out, recName(d, 'sheet', 'png'), () => recDl(new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }), recName(d, 'sheet', 'json'))); return { out, meta }; }
+/* video: the card plays at its real speed on a scaled-up canvas that MediaRecorder captures. About 4 seconds, cut to whole gait cycles so it loops */
+function recVideo(C, d, mp4, btn) { const mime = recMime(mp4); if (!mime || GREC.rec) return null;
+  const s = GREC.scale, bg = recBg(true, mp4), m = C.m, out = recCanvas(C.cv.width * s, C.cv.height * s, bg), c = out.getContext('2d'), t0 = GAL.t;
+  const cyc = !C.holo && m.n > 1 ? m.n / m.fps : 4, dur = cyc * Math.max(1, Math.round(4 / cyc));
+  const draw = sec => { c.clearRect(0, 0, out.width, out.height); if (bg) { c.fillStyle = bg; c.fillRect(0, 0, out.width, out.height); }
+    recBlit(out, C.holo ? recArt(C, 0, recTilt(sec / dur)) : recArt(C, t0 + sec), 0, 0, s); };
+  draw(0); const st = out.captureStream(30), R = new MediaRecorder(st, { mimeType: mime, videoBitsPerSecond: 24e6 }), parts = [], lab = btn && btn.querySelector('span');
+  GREC.rec = { R, dur }; if (btn) btn.classList.add('rec');
+  R.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+  R.onstop = () => { st.getTracks().forEach(t => t.stop()); GREC.rec = null; if (btn) btn.classList.remove('rec'); if (lab) lab.textContent = 'Save';
+    recDl(new Blob(parts, { type: mime.split(';')[0] }), recName(d, '', mp4 ? 'mp4' : 'webm')); };
+  R.start(250); const w0 = performance.now();
+  const tick = () => { const sec = (performance.now() - w0) / 1000; if (sec >= dur) { draw(dur); setTimeout(() => R.stop(), 60); return; }
+    draw(sec); if (lab) lab.textContent = 'Rec ' + Math.ceil(dur - sec) + 's'; setTimeout(tick, 1000 / 30); };
+  tick(); return GREC.rec; }
+/* the Save menu: one shared popover, opened under the card's Save button */
+function recMenuHtml() { return `<div id="g-rec" class="grec" role="menu" aria-label="Save this card" hidden><small id="g-rec-h"></small>
+  <button type="button" role="menuitem" data-k="png">Frame PNG</button><button type="button" role="menuitem" data-k="sheet">Sprite sheet + JSON</button>
+  <button type="button" role="menuitem" data-k="webm">Video WebM</button><button type="button" role="menuitem" data-k="mp4">Video MP4</button></div>`; }
+function recShut(focus) { const p = $('g-rec'); if (!p || p.hidden) return false; p.hidden = true; if (focus && GREC.at && GREC.at.focus) GREC.at.focus(); return true; }
+function recOpen(btn) { const p = $('g-rec'); if (!p) return; if (!p.hidden && GREC.at === btn) { recShut(true); return; } GREC.at = btn;
+  const d = GAL.deck[+btn.dataset.i]; $('g-rec-h').textContent = `${d.title} · ${recMot(d)} · ${TOD[GAL.tod].name} · ${GREC.scale}×`;
+  for (const b of p.querySelectorAll('button')) { const k = b.dataset.k, vid = k === 'webm' || k === 'mp4', ok = !vid || !!recMime(k === 'mp4');
+    b.disabled = !ok || (vid && !!GREC.rec); b.textContent = (k === 'mp4' ? 'Video MP4' : k === 'webm' ? 'Video WebM' : b.textContent) + (ok ? '' : ' (not in this browser)'); }
+  p.hidden = false; const r = btn.getBoundingClientRect(), pw = p.offsetWidth || 220, ph = p.offsetHeight || 170, W = innerWidth, H = innerHeight;
+  p.style.left = Math.max(8, Math.min(W - pw - 8, r.left + r.width / 2 - pw / 2)) + 'px'; p.style.top = (r.bottom + ph + 8 > H ? Math.max(8, r.top - ph - 6) : r.bottom + 6) + 'px';
+  const f = p.querySelector('button:not(:disabled)'); if (f) f.focus(); }
+function recWire() { const p = $('g-rec'), body = $('g-body');
+  $('g-scale').onchange = e => { GREC.scale = +e.target.value || 8; }; $('g-bg').onchange = e => { GREC.bg = e.target.value; };
+  body.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.gsave'); if (b) { e.stopPropagation(); recOpen(b); } });
+  body.addEventListener('scroll', () => recShut(false), { passive: true });
+  $('gallery').addEventListener('pointerdown', e => { if (!p.hidden && !e.target.closest('.grec,.gsave')) recShut(false); });
+  p.addEventListener('keydown', e => { const f = [...p.querySelectorAll('button:not(:disabled)')], i = f.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); f[(i + (e.key === 'ArrowDown' ? 1 : -1) + f.length) % f.length].focus(); } });
+  p.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.disabled || !GREC.at) return; const btn = GREC.at, i = +btn.dataset.i, C = GAL.cards.find(q => q.i === i), d = GAL.deck[i]; recShut(true); if (!C) return;
+    const k = b.dataset.k; if (k === 'png') recFrame(C, d); else if (k === 'sheet') recSheet(C, d); else recVideo(C, d, k === 'mp4', btn); }); }
 
 /* ==== v19.1: pause freezes the whole game and opens a pause menu. Settings is one of its options, and backing out of settings returns here ==== */
 ICON.restart = ['............', '....#####...', '...#.....#..', '..#.......#.', '.#.........#', '.#.........#', '.#.........#', '###........#', '.#........#.', '.........#..', '....#####...', '............'];

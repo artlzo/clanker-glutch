@@ -40,8 +40,9 @@ Search for these section comments:
 - `/* ---- v26: colour grade`: scenery grade.
 - `/* ---- v26.4: holo item cards`: `HOLO` (foil renderer: grating equation, 3 parallax layers, backward perspective), `HOLO_ART` (flavour text), `holoCardArt` (card art), gallery hookup.
 - `/* ---- v17: the gallery.`: gallery sections (`galDeal`), cards and loop.
+- `/* ---- v26.5: Save from the gallery`: per-card Save menu (`GREC`, `recArt` renders a card at any time, `recFrame`, `recSheet`, `recVideo`). Sample exports in `exports/v26.5-samples/`.
 
 ## State at hand-over (Dec 10, 2026)
-- Live version: v26.4, published as the claude.ai artifact "Clankslinger: saddle up". `dist/index.html` from this folder rebuilds it byte for byte (sha256 ba3cc145343f859df40be8e54b34468de73531a1a7865f15bc143c923d561f54).
+- Built: v26.5 (gallery Save menu), in `dist/`, not yet published. Last published: v26.4, as the claude.ai artifact "Clankslinger: saddle up". The v26.4 build had sha256 ba3cc145343f859df40be8e54b34468de73531a1a7865f15bc143c923d561f54.
 - Open questions for Art: should clanker hits cost the cowboy HP (right now he takes no damage)? What is "Pixelcore" (he mentioned it; nothing by that name was found)?
 - Checks run in jsdom with a stub canvas, so they catch errors and wiring, not looks. Look at the page in a real browser before calling a visual change done.
