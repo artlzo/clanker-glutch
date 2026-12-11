@@ -1,0 +1,18 @@
+{
+  "name": "Hollow drifter",
+  "detail": "Rust and slime",
+  "motion": "idle",
+  "light": "day",
+  "layout": "one row, left to right",
+  "frames": 8,
+  "columns": 8,
+  "rows": 1,
+  "frameWidth": 472,
+  "frameHeight": 560,
+  "artWidth": 59,
+  "artHeight": 70,
+  "scale": 8,
+  "fps": 3.06,
+  "loop": true,
+  "backdrop": "clear"
+}

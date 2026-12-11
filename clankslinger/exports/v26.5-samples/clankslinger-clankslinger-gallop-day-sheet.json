@@ -1,0 +1,18 @@
+{
+  "name": "Clankslinger",
+  "detail": "bay horse · Bullwhip",
+  "motion": "gallop",
+  "light": "day",
+  "layout": "one row, left to right",
+  "frames": 20,
+  "columns": 20,
+  "rows": 1,
+  "frameWidth": 608,
+  "frameHeight": 832,
+  "artWidth": 76,
+  "artHeight": 104,
+  "scale": 8,
+  "fps": 32,
+  "loop": true,
+  "backdrop": "clear"
+}

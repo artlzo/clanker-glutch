@@ -1,0 +1,48 @@
+# Clankslinger: saddle up
+
+A pixel-art western ride game in one HTML page. A cowboy rides through towns, desert, canyon, snow, Armageddon, a slime bog and a ruined town, shooting at clankers and drones and picking up kyber gems. The page also has a Builder (wardrobe), a Gallery of every asset and in-page release notes.
+
+## Layout
+- `src/page.html`: the page shell. Holds the head, the notes and changelog HTML, and two markers: `/*@@STYLES@@*/` and `/*@@SCRIPT@@*/`.
+- `src/styles.css`: all CSS.
+- `src/sprites.js`: palette, the pixel-puppet method (palette letters, posed parts, outline), hero, horse, rigs, drones, kyber art (`KYART`, `KYBER`).
+- `src/scene.js`: the places and props.
+- `src/app.js`: everything else: ride loop, physics, clankers, kyber pickups and VFX, fidelity and colour grade, Builder, game UI, gallery, holo cards, title screen.
+- `src/assets/*.png`: pictures inlined at build time with `@@ASSET:name.png@@`.
+- `build.js`: joins the parts into `dist/index.html` (the published single file) and `dist/notitle.html` (title screen skipped, for tests).
+- `tests/`: jsdom checks. `tests/run.js` runs them all.
+
+The three scripts share one block scope, in this order: sprites, scene, app. Names are global within it, so check for clashes before adding a top-level name.
+
+## Commands
+- `npm install` once (jsdom, for tests).
+- `npm run build`: writes `dist/`.
+- `npm test`: builds, then runs every check. Each check ends with `errors [...]` and passes when the list is empty. `node tests/run.js holo` runs only matching checks.
+- `npm run serve`: builds and serves `dist/` at http://localhost:8080.
+
+## How Art likes the work
+- Short bullets, sharp and to the point. Say what something is.
+- Every version gets a number (v26.4, v26.5...), a line at the top of the changelog in `src/page.html` and `CHANGELOG.md`, and a "What changed in vX" section with a before and after picture. Keep the newest two "What changed" sections; drop the older one.
+- When trying a look, show several versions side by side to pick from.
+- Never .docx. Don't call him "big dog".
+- Mark new code with a version comment, like `// v26.4` or `/* v26.4: ... */`, as the existing code does.
+
+## Pixel rules
+- No blending or smoothing: every screen pixel is one art pixel. Canvas draws keep `imageSmoothingEnabled = false`.
+- Colours come from palette ramps; gradients are done with the 4x4 Bayer dither.
+- Characters get a rim light on the side facing the sun or moon. The holo cards' lamp sits up and to the left.
+
+## Where things live in app.js
+Search for these section comments:
+- `/* ---- player ---- */`: ride state and controls.
+- `/* ---- v15: clankers.`: enemies on the trail.
+- `/* ---- kyber power-ups`: gems on the trail, pickup, `takeKyber`; v26.3 pickup effects (`VFX`, `vfxPickup`, `drawVfx`) follow it.
+- `/* ---- v26: colour grade`: scenery grade.
+- `/* ---- v26.4: holo item cards`: `HOLO` (foil renderer: grating equation, 3 parallax layers, backward perspective), `HOLO_ART` (flavour text), `holoCardArt` (card art), gallery hookup.
+- `/* ---- v17: the gallery.`: gallery sections (`galDeal`), cards and loop.
+- `/* ---- v26.5: Save from the gallery`: per-card Save menu (`GREC`, `recArt` renders a card at any time, `recFrame`, `recSheet`, `recVideo`). Sample exports in `exports/v26.5-samples/`.
+
+## State at hand-over (Dec 10, 2026)
+- Built: v26.5 (gallery Save menu), in `dist/`, not yet published. Last published: v26.4, as the claude.ai artifact "Clankslinger: saddle up". The v26.4 build had sha256 ba3cc145343f859df40be8e54b34468de73531a1a7865f15bc143c923d561f54.
+- Open questions for Art: should clanker hits cost the cowboy HP (right now he takes no damage)? What is "Pixelcore" (he mentioned it; nothing by that name was found)?
+- Checks run in jsdom with a stub canvas, so they catch errors and wiring, not looks. Look at the page in a real browser before calling a visual change done.

@@ -1,0 +1,45 @@
+# Changelog
+
+Newest first. The same list shows on the page, under Changelog in `src/page.html`; add each new line there too.
+
+- **v26.5** (Dec 10, 2026): A Save button on every gallery card: a crisp PNG of the frame at 4× to 16×, a sprite sheet of one motion cycle with a JSON, or a WebM or MP4 video of about 4 seconds. Uses the gallery's Light and Motion; backdrop clear, card colour or green screen.
+- **v26.4** (Dec 10, 2026): Holo foil trading cards for all 12 kyber gems in the gallery. Point at one and it leans.
+- **v26.3** (Dec 10, 2026): Gem pickups get pull-in, homing sparkles, heal crosses, a power-up aura, a gold pillar for full HP and a hex shield for +1 life.
+- **v26.2** (Dec 10, 2026): The loading dots are real full stops in the same font as Loading, on the same line.
+- **v26.1** (Dec 10, 2026): HP gems stay in place when the hero jumps. The loading dots sit in front of Loading. Every title and pause menu button is round.
+- **v26** (Dec 10, 2026): Colour controls for the scenery in Settings, Scene, with five looks. The new default, Apocalypse, is darker with calmer browns; the rider, clankers and kyber keep their colours.
+- **v25.3** (Dec 10, 2026): The loading screen reads Loading with three dots that fill in one by one. The v25.2 change to the HP gems is undone, so they behave as they did before.
+- **v25.2** (Dec 10, 2026): The HP gems stay put when he jumps. Before, every gem on the trail rose with him; now they hold their height and only bob gently. Riding through one still takes it.
+- **v25.1** (Dec 10, 2026): A lighter loading horse: the palomino, so it stands out on the dark screen, and the loading screen stays up at least 3.5 seconds. On phones the round buttons are one size in even, centred rows, and the title menu is an even grid.
+- **v25** (Dec 10, 2026): Speed you can see. The hero leans forward as he goes faster, in the saddle, in a buggy, on foot and on the hover board; on the board he crouches at a boost. Wind streaks peel off behind him at speed, and the board kicks up dust. A loading screen opens the game: a saddled horse walking in place.
+- **v24** (Dec 10, 2026): A hover board for the hero: iron deck with a rust stripe, a kicked-up nose and two green thrusters that wash light onto the ground and throw sparks. Get on with H, the Hover board button or Hero in the menu. Three speeds (cruise, glide, boost), all faster than running; he can aim, fire and jump on it. It has its own cards in the Gallery.
+- **v23** (Dec 10, 2026): A cyborg stallion and a jump. The stallion is a new coat: rust armor, iron piston legs, a green crystal core, a power pack on the croup; pick it with C or the Coat list. Jump with J or the Jump button, in the saddle or on foot: an arc with the legs tucked, a puff of dust on landing. On a narrow phone held upright, the buttons shrink a little so the longer row still fits.
+- **v22.1** (Dec 10, 2026): Clankers no longer split in half while they breathe in the gallery: one row went missing as they breathed in, leaving a line across them. Riders and cowboys on foot had the same line there, fixed too. The Chain wraith now just floats, and clanker eyes rise and fall with the body.
+- **v22** (Dec 10, 2026): Three new weapons, eight in all. The Arc saber is a brass-hilted blade of amber light: he winds it back over his shoulder and cuts twice, leaving a glowing crescent and sparks. The Lightning rod is a copper-coiled gun that throws four forked bolts of violet lightning that spark where they land. The Lever rifle fires three long, fast shots. Switch weapons any time with the swap button on the screen or the G key; Settings and the Wardrobe list them too, and the blade and the lightning glow at night.
+- **v21.1** (Dec 9, 2026): Accessibility. The Enter key on the Ride and Resume buttons was dark brown on near-black; it now reads dark brown on the yellow (9.5 to 1). Every title and pause button shows a teal ring when you reach it with Tab or the arrow keys, and the other buttons and their key labels have brighter borders so they stand out from the scene.
+- **v21** (Dec 9, 2026): A title screen. The game now opens on the Clankslinger logo, the half cowboy, half clanker skull you picked, redrawn as pixel art with the name set in slab letters with a stepped red shadow. The ride carries on behind it. Ride (or Enter, or a tap anywhere) starts riding; Wardrobe, Gallery and Settings go straight there. The pause menu has a new Title screen option to come back to it.
+- **v20.2** (Dec 9, 2026): He never fires backwards. A click or tap behind him now fires forward at the same height, so the shot, the whip, a thrown grenade and the buggy guns all point ahead of him. A click straight above still fires straight up.
+- **v20.1** (Dec 9, 2026): He fires straight ahead by default. Pressing F, or the fire button, sends the shot level from the muzzle on horseback, on foot and from the Buckboard's Gatling and the Rust rocket's plasma gun; the Ironclad's cannon keeps its lob. Recoil kicks his arm but no longer tilts the shot. Hovering the mouse no longer steers him; a click or tap still aims and fires at that spot, and the arrow keys still move the crosshair. Either way the aim lasts five seconds after your last click or arrow press, then he goes back to firing straight.
+- **v20** (Dec 8, 2026): A new place: Ruined town. A western main street burned and shelled flat under a sky choked with smoke: the saloon caved in with its porch roof down across the door, the undertaker's with fresh pine coffins out front, a brick bank blown open with its vault door in the street, the water tower toppled, the church steeple snapped and lying by its bell, a gallows, a store burned to its studs and a lone chimney. Fires burn in the doorways and rubble, smoke rolls off the wrecks, ash comes down, embers go up and vultures circle. Works on horseback, on foot and in every buggy, with clankers and drones, in all four lights and every weather. Its eight wrecks are in the gallery under Props: ruined town.
+- **v19.1** (Dec 8, 2026): Smoother on foot: twelve frames a stride instead of eight, the hips sink and rise one pixel at a time instead of hopping on the flight frame, and the planted boot now keeps pace with the ground so his feet stop sliding. Pause now freezes the whole game and opens a pause menu: Resume, Restart the ride, Settings, Wardrobe, Gallery, Controls and Patch notes. The gear still goes straight to settings, and backing out of settings from the pause menu returns to it.
+- **v19** (Dec 8, 2026): The hero on foot runs with a forward lean, heel kick, knee drive and a moment in the air, arms pumping and the coat streaming behind; the walk sways. He now looks like Art's sheet: hat shadow over the eyes, hair under the brim, red neck bandana, tattered tan duster. New outfits Night coat, Serape and Clank armor, and a new Armor slot (pauldron, shoulder pads, clank plate with green glow).
+- **v18** (Dec 8, 2026): The hero can get off the horse and walk, run or sprint (O, or Dismount), a rusty 1930s jalopy on the trail in four finishes, a Props section in the gallery that shows every prop, and gallery controls restyled to match the game.
+- **v17** (Dec 8, 2026): A gallery of every asset breathing in place, a slime bog with three sizes of slug, kyber power-ups (the red one is an extra life), on-screen meters for lives, HP and guns, harder-hitting bullets and plasma with longer reach, and a layout for phones.
+- **v16** (Dec 8, 2026): The demon clankers are redrawn from your reference sheet, pixel for pixel in its style.
+- **v15** (Dec 8, 2026): Demon alien clankers line the trail, and he rides right past them.
+- **v14** (Dec 8, 2026): Drones are scenery now, you can aim anywhere, and the menu is laid out properly.
+- **v13.1** (Dec 8, 2026): Fix: the button labels now sit on one line. Swap and Rig were raised above the others; every round button now rests on the same baseline.
+- **v13** (Dec 8, 2026): Meaner drones, and the page is now a full-screen game.
+- **v12** (Dec 8, 2026): Buggies: he can ride a horse-drawn rig, and the rig shoots.
+- **v11** (Dec 8, 2026): Two new weapons: a bullwhip and grenades.
+- **v10.1** (Dec 8, 2026): Fix: the picture could stay black when the page opened.
+- **v10** (Dec 8, 2026): Builder: dress him up on foot.
+- **v9** (Dec 8, 2026): A new place: Armageddon.
+- **v8** (Dec 8, 2026): Buildings and props sized to the rider.
+- **v7** (Dec 8, 2026): A four-beat gallop, one hoof at a time.
+- **v6** (Dec 8, 2026): Controls in tabs, coat apart from gait, a slimmer neck, three guns.
+- **v5** (Dec 8, 2026): More scenery, and a fidelity knob.
+- **v4** (Dec 8, 2026): A truer horse head and neck.
+- **v3** (Dec 8, 2026): Pose controls and moves.
+- **v2** (Dec 8, 2026): Environments, and D at 2× is now the opening view.
+- **v1** (Dec 7, 2026): First pass, five versions.
