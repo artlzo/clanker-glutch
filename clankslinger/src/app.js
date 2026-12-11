@@ -268,6 +268,7 @@ function gunShot(rig) { const m = S.gmuzzle, Q = GUNS[rig], run = runVx(), [dx, 
 function gunFire() { if (!isRig() || B.mode === 'build') return; if (!S.gfire) S.gfire = { t: 0, n: 0, rig: RD.rig }; if (!S.playing) { S.playing = true; syncPlay(); } }
 function camFor(x) { return S.v.cam === 'static' ? CAM_STATIC : Math.round(x) - (S.close ? 160 : 112); }
 function step(dt) {
+  if (S.hstop > 0) { S.hstop -= dt; return; }   // v26.8: hit-stop, the game holds still a few frames on a kill
   const v = S.v, G = gaitOf(v.gait), T = G.stride / (G.duty * G.speed), cam0 = camFor(S.x);
   S.clock += dt;
   if (S.wait > 0) { S.wait -= dt; if (S.wait <= 0) reset(); }
@@ -542,7 +543,7 @@ function clankCv(kind, T, flip) {
 function spawnClank(x) {
   const mix = CKMIX[E.place] || CKMIX.other, prev = CK.list.length ? CK.list[CK.list.length - 1].k : '';
   let k = mix[Math.floor(Math.pow(Math.random(), 1.3) * mix.length)]; if (k === prev) k = mix[(mix.indexOf(k) + 1) % mix.length];
-  const c = { k, x, lane: [0, 3, 6][Math.floor(Math.random() * 3)], t: Math.random() * 9, ph: Math.random() * TAU, face: Math.random() < 0.5 ? -1 : 1, vx: 0, walk: 0, rest: rnd(1, 4) };
+  const c = { k, x, lane: [0, 3, 6][Math.floor(Math.random() * 3)], t: Math.random() * 9, ph: Math.random() * TAU, face: Math.random() < 0.5 ? -1 : 1, vx: 0, walk: 0, rest: rnd(1, 4), hp: CKHP[k], cd: rnd(1.2, 3), hit: 0, kx: 0, anim: 'idle', at: 0, fi: 0, hurtA: 0, atk: 0, mv: 0 };   // v26.6: hit points and an attack clock
   CK.list.push(c); }
 function stepClankers(dt) {
   const lv = clankLevel(), cam = S.cam || 0;
@@ -557,26 +558,343 @@ function stepClankers(dt) {
     if (c.k === 'wraith') c.x += Math.sin(c.t * 0.5 + c.ph) * 4 * dt;
     const want = c.vx ? Math.sign(c.vx) : Math.sign(rx - c.x) || c.face;   // standing still, they turn to watch him go by
     if (want !== c.face) { c.turn = (c.turn || 0) + dt; if (c.turn > (c.vx ? 0 : 0.35)) { c.face = want; c.turn = 0; } } else c.turn = 0; }
-  CK.list = CK.list.filter(c => c.x > cam - 90 && c.x < cam + W + 400); }
+  ckFight(dt);   // v26.6
+  for (const c of CK.list) { if (c.dead) continue; const Q = CKATK[c.k], dx = rx - c.x, on = c.x > cam - 20 && c.x < cam + W + 20;   // v26.7: melee clankers prowl in on him; then the cycle and frame
+    c.mv = !c.dying && !(c.tel > 0) && !(c.atk > 0) && !(c.hurtA > 0) && S.wait <= 0 && on && Q && Q.m && Math.abs(dx) > Q.reach * 0.8 && Math.abs(dx) < 150 ? 1 : 0;
+    if (c.mv) c.x += Math.sign(dx) * PUP[c.k].speed * dt;
+    ckAnim(c, dt); if (c.dying && !c.dead && c.at >= pupFrames(c.k, 'melt').dur) dieBoom(c); }   // v26.8: a meltdown blows when his overload cycle ends
+  stepDie(dt);
+  CK.list = CK.list.filter(c => !c.dead && c.x > cam - 90 && c.x < cam + W + 400); }
 function clankFrame(c) { return Math.floor(c.t * (c.k === 'golem' ? 0.9 : 1.3) + c.ph) % 2; }   // slow breath: the chest lifts a pixel
+/* ---- v26.7: clanker puppets, Feral style (Art's pick). Each clanker's own pixel art is cut into parts (torso, head, arms, legs, cape, tail, chain)
+   that turn, squash and shift about pivots; children ride their parents (the head on the torso, the jaw on the head, the chain links on each other).
+   A frame is built by looking up the nearest art pixel for every screen pixel (no smoothing, no new colours); edges a moving part opens get the outline back.
+   Cycles: idle, walk, attack (wind-up, a strike with a smear, follow-through), hit (squash and knock-back) and death (rears, collapses, then the scrap burst) ---- */
+const PUP = {
+  hound: { body: 'quad', order: ['legHF', 'legFF', 'tail', 'torso', 'head', 'jaw', 'legHN', 'legFN'], parent: { head: 'torso', jaw: 'head', tail: 'torso' },
+    seeds: { torso: [[24, 16], [34, 18], [30, 22], [18, 20], [40, 16], [36, 8], [30, 9], [42, 12]], head: [[56, 14], [59, 19], [49, 5], [62, 18], [52, 10]], jaw: [[57, 25], [60, 26], [55, 24]], tail: [[8, 5], [4, 12], [6, 18], [14, 2], [10, 15]],
+      legHF: [[5, 37], [6, 31], [3, 34]], legHN: [[24, 36], [19, 31], [21, 33]], legFF: [[38, 37], [35, 31], [36, 34]], legFN: [[55, 37], [50, 31], [52, 34]] },
+    piv: { torso: [32, 28], head: [46, 17], jaw: [52, 21], tail: [16, 19], legHF: [8, 26], legHN: [20, 25], legFF: [32, 27], legFN: [45, 27] },
+    pairs: [['legHF', 0], ['legFN', 0], ['legHN', 0.5], ['legFF', 0.5]], speed: 30 },
+  stalker: { body: 'biped', order: ['legB', 'armB', 'torso', 'head', 'legF', 'armF'], parent: { head: 'torso', armB: 'torso', armF: 'torso' }, weapon: 'armF',
+    seeds: { torso: [[20, 15], [30, 20], [25, 30], [15, 25], [35, 12], [28, 34]], head: [[50, 15], [46, 6], [38, 3], [50, 24], [54, 22]], armB: [[5, 30], [3, 40], [8, 25], [2, 44]], armF: [[48, 35], [54, 42], [44, 31], [56, 46]],
+      legB: [[8, 50], [12, 45], [16, 41], [3, 53]], legF: [[42, 50], [38, 44], [48, 52]] },
+    piv: { torso: [27, 40], head: [42, 12], armB: [10, 22], armF: [40, 30], legB: [18, 38], legF: [36, 38] }, speed: 24 },
+  reaper: { body: 'biped', order: ['legB', 'cape', 'torso', 'legF', 'head', 'armF'], parent: { head: 'torso', cape: 'torso', armF: 'torso' }, weapon: 'armF', ranged: 1,
+    seeds: { torso: [[25, 30], [20, 40], [28, 38], [22, 22], [30, 45]], head: [[38, 12], [30, 6], [45, 10], [42, 15], [33, 1], [46, 2]], cape: [[5, 45], [10, 40], [3, 48], [14, 33], [8, 53]], armF: [[42, 38], [44, 44], [38, 33], [46, 42]],
+      legB: [[16, 58], [14, 52], [18, 61]], legF: [[38, 57], [36, 52], [40, 60]] },
+    piv: { torso: [26, 50], head: [34, 18], cape: [18, 28], armF: [36, 30], legB: [18, 50], legF: [34, 50] }, speed: 16 },
+  golem: { body: 'biped', heavy: 1, order: ['legB', 'armB', 'torso', 'head', 'legF', 'armF'], parent: { head: 'torso', armB: 'torso', armF: 'torso' }, weapon: 'armF', ranged: 1,
+    seeds: { torso: [[30, 25], [25, 15], [35, 35], [30, 45], [20, 10]], head: [[48, 17], [55, 12], [64, 6], [50, 20], [66, 3]], armB: [[8, 35], [10, 45], [5, 28], [8, 40]], armF: [[58, 40], [55, 32], [60, 47]],
+      legB: [[20, 57], [18, 52], [16, 60]], legF: [[48, 56], [42, 53], [50, 59]] },
+    piv: { torso: [32, 50], head: [44, 15], armB: [14, 24], armF: [50, 30], legB: [20, 49], legF: [44, 50] }, speed: 12 },
+  brute: { body: 'biped', heavy: 1, order: ['legB', 'legF', 'torso', 'head', 'armF', 'armB'], parent: { head: 'torso', armB: 'torso', armF: 'torso' }, weapon: 'armB',
+    seeds: { torso: [[30, 20], [25, 30], [30, 40], [22, 15], [36, 32]], head: [[40, 6], [50, 8], [35, 4], [45, 12]], armB: [[8, 40], [6, 50], [12, 30], [5, 25], [3, 53]], armF: [[52, 38], [56, 44], [48, 30], [58, 46]],
+      legB: [[20, 58], [22, 52], [18, 62]], legF: [[48, 58], [44, 52], [50, 61]] },
+    piv: { torso: [32, 48], head: [36, 12], armB: [16, 22], armF: [44, 28], legB: [24, 47], legF: [40, 48] }, speed: 18 },
+  wraith: { body: 'float', order: ['chain2', 'chain1', 'armB', 'torso', 'head', 'armF'], parent: { head: 'torso', armB: 'torso', armF: 'torso', chain1: 'torso', chain2: 'chain1' }, weapon: 'armF',
+    seeds: { torso: [[16, 30], [20, 35], [12, 40], [22, 25], [16, 46]], head: [[18, 12], [8, 8], [30, 8], [18, 18], [12, 2], [26, 2]], armB: [[3, 30], [6, 38], [2, 26]], armF: [[28, 40], [27, 36], [29, 42]],
+      chain1: [[19, 51], [18, 49], [20, 52]], chain2: [[21, 56], [19, 58], [21, 55]] },
+    piv: { torso: [18, 47], head: [18, 22], armB: [10, 24], armF: [26, 36], chain1: [19, 48], chain2: [20, 54] }, speed: 10 } };
+const PPAD = 18;
+function pupParts(kind) { const R = PUP[kind]; if (R.lab) return R; const A = CLANKART[kind], w = A.w, h = A.h, names = Object.keys(R.seeds), lab = new Int8Array(w * h).fill(-1), q = [];
+  names.forEach((n, i) => R.seeds[n].forEach(([x, y]) => { const j = y * w + x; if (A.ix[j] >= 0 && lab[j] < 0) { lab[j] = i; q.push(j); } }));
+  for (let qi = 0; qi < q.length; qi++) { const j = q[qi], x = j % w, y = (j / w) | 0;   // every seed grows at once, so each pixel joins the part it is closest to inside the art
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const k = yy * w + xx; if (A.ix[k] >= 0 && lab[k] < 0) { lab[k] = lab[j]; q.push(k); } } }
+  for (let j = 0; j < lab.length; j++) if (A.ix[j] >= 0 && lab[j] < 0) lab[j] = 0;   // stray islands ride with the torso
+  const cnt = {}; for (let j = 0; j < A.ix.length; j++) { const n = A.ix[j]; if (n > 0 && A.fl[n] === '-' && A.rgb[n][0] * 0.3 + A.rgb[n][1] * 0.59 + A.rgb[n][2] * 0.11 > 95) cnt[n] = (cnt[n] || 0) + 1; }   // the smear takes the body's commonest light tone
+  R.len = {}; R.reach = {}; for (let j = 0; j < lab.length; j++) if (lab[j] >= 0) { const n = names[lab[j]], y = (j / w) | 0; R.len[n] = Math.max(R.len[n] || 1, y - R.piv[n][1]); R.reach[n] = Math.max(R.reach[n] || 1, Math.hypot(j % w - R.piv[n][0], y - R.piv[n][1])); }
+  R.names = names; R.lab = lab; R.smear = +(Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || 1); return R; }
+/* each part's final turn and shift: a child is carried by its parent's motion at its own pivot, and adds its own turn on top */
+function pupEff(R, pose) { const E = {}, get = n => { if (E[n]) return E[n]; const t = pose[n] || {}, p = R.parent && R.parent[n]; let a = t.a || 0, dx = t.dx || 0, dy = t.dy || 0;
+    if (p && R.piv[p]) { const q = get(p), [qx, qy] = R.piv[p], [px, py] = R.piv[n], ar = q.a * Math.PI / 180, c = Math.cos(ar), s = Math.sin(ar), ux = (px - qx) * q.sx, uy = (py - qy) * q.sy;
+      dx += qx + c * ux - s * uy + q.dx - px; dy += qy + s * ux + c * uy + q.dy - py; a += q.a; }
+    return (E[n] = { a, sx: t.sx || 1, sy: t.sy || 1, dx, dy }); };
+  for (const n of R.names) get(n);
+  if (pose.all) { const g = pose.all, [cx, cy] = g.c, ar = g.a * Math.PI / 180, c = Math.cos(ar), s = Math.sin(ar);   // v26.8: the whole body turns as one (a clanker blown off his feet)
+    for (const n of R.names) { const t = E[n], [px, py] = R.piv[n], qx = px + t.dx - cx, qy = py + t.dy - cy; t.dx = cx + c * qx - s * qy + (g.dx || 0) - px; t.dy = cy + s * qx + c * qy + (g.dy || 0) - py; t.a += g.a; } }
+  return E; }
+function pupPoint(kind, E, x, y) { const R = pupParts(kind), A = CLANKART[kind], n = R.names[R.lab[y * A.w + x]] || 'torso', t = E[n], [px, py] = R.piv[n], ar = t.a * Math.PI / 180, c = Math.cos(ar), s = Math.sin(ar), ux = (x - px) * t.sx, uy = (y - py) * t.sy;
+  return [Math.round(px + c * ux - s * uy + t.dx) + PPAD, Math.round(py + s * ux + c * uy + t.dy) + PPAD]; }
+/* one posed frame as palette indices, PPAD of room on every side; pose.smear = [{ part, from, n }] leaves streaks behind a fast part */
+function pupPose(kind, pose) { const R = pupParts(kind), A = CLANKART[kind], w = A.w, h = A.h, P = PPAD, W2 = w + P * 2, H2 = h + P * 2, out = new Int16Array(W2 * H2).fill(-1), E = pupEff(R, pose);
+  const put = (name, t, col, rmin) => { const pi = R.names.indexOf(name); if (pi < 0) return; const [px, py] = R.piv[name], a = t.a * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), dx = Math.round(t.dx), dy = Math.round(t.dy);
+    for (let Y = 0; Y < H2; Y++) for (let X = 0; X < W2; X++) { const ux = X - P - px - dx, uy = Y - P - py - dy, x = Math.round((c * ux + s * uy) / t.sx + px), y = Math.round((-s * ux + c * uy) / t.sy + py);
+      if (x < 0 || y < 0 || x >= w || y >= h) continue; const j = y * w + x; if (R.lab[j] !== pi) continue; if (rmin && Math.hypot(x - px, y - py) < rmin) continue; const o = Y * W2 + X; if (col !== undefined) { if (out[o] < 0) out[o] = col; } else out[o] = A.ix[j]; } };
+  for (const sm of pose.smear || []) { const from = pupEff(R, { ...pose, [sm.part]: sm.from }), to = E[sm.part], fr = from[sm.part];
+    for (let k = 1; k <= sm.n; k++) { const f = k / (sm.n + 1), mix = {}; for (const q of ['a', 'sx', 'sy', 'dx', 'dy']) mix[q] = fr[q] + (to[q] - fr[q]) * f; put(sm.part, mix, R.smear, R.reach[sm.part] * 0.55); } }
+  for (const name of R.order) if (!pose.only || name === pose.only) put(name, E[name]);   // v26.8: pose.only draws one part alone (a piece that came off)
+  for (let Y = 0; Y < H2; Y++) for (let X = 0; X < W2; X++) { const o = Y * W2 + X; if (out[o] >= 0) continue;   // close the edges a moving part opened
+    for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = X + ex, yy = Y + ey; if (xx < 0 || yy < 0 || xx >= W2 || yy >= H2) continue; const n = out[yy * W2 + xx]; if (n > 0 && A.fl[n] !== 'g' && A.fl[n] !== 'p' && A.fl[n] !== 'o') { out[o] = 0; break; } } }
+  const C = CLANKS[kind]; return { ix: out, w: W2, h: H2, eyes: C.eyes.map(([x, y, tone]) => [...pupPoint(kind, E, x, y), tone]), core: [...pupPoint(kind, E, C.core[0], C.core[1]), C.core[2]] }; }
+/* the Feral cycles. Angles in degrees, clockwise on screen; a leg or arm hanging down swings forward with a negative angle */
+function pupTimeline(kind, anim) { const R = pupParts(kind), B = R.body, hv = R.heavy ? 1 : 0, F = [], W8 = R.weapon, hold = (p, n) => { for (let i = 0; i < n; i++) F.push(p); };
+  const plant = (leg, a, lift, bob) => { const L = R.len[leg] || 10; return { a, sy: (1 - lift) * (L + bob) / L, dy: -bob }; };
+  const legAng = (u, sw) => u < 0.5 ? -sw + 2 * sw * (u / 0.5) : sw - 2 * sw * ((u - 0.5) / 0.5), legLift = (u, l) => u >= 0.5 ? l * Math.sin(Math.PI * (u - 0.5) / 0.5) : 0;
+  let fps = 12, strike = -1;
+  if (anim === 'walk') {
+    if (B === 'quad') { const N = 6; fps = 14; for (let i = 0; i < N; i++) { const f = i / N, fl = (i - 1 + N) / N, bob = Math.round(2 * (0.5 + 0.5 * Math.cos(4 * Math.PI * f))), hb = Math.round(2 * (0.5 + 0.5 * Math.cos(4 * Math.PI * fl))), p = {};
+      for (const [leg, ph] of R.pairs) { const u = (f + ph) % 1; p[leg] = plant(leg, legAng(u, 22), legLift(u, 0.2), bob); }
+      F.push({ ...p, torso: { dy: -bob, sy: 1 - 0.06 * (1 - bob / 2) }, head: { dy: bob - hb, a: 4 * Math.sin(TAU * f * 2) }, jaw: { a: i % 2 ? 6 : 2 }, tail: { a: 18 * Math.sin(TAU * fl * 2) } }); } }
+    if (B === 'biped') { const N = 8, sw = hv ? 16 : 22; fps = hv ? 9 : 12; for (let i = 0; i < N; i++) { const f = i / N, bob = Math.round((hv ? 3 : 2) * (0.5 - 0.5 * Math.cos(4 * Math.PI * f))), uB = f, uF = (f + 0.5) % 1;
+      const p = { legB: plant('legB', legAng(uB, sw), legLift(uB, 0.2), bob), legF: plant('legF', legAng(uF, sw), legLift(uF, 0.2), bob), torso: { dy: -bob, a: hv ? 3 : 5, sy: bob ? 1 : 0.95, sx: bob ? 1 : 1.03 },
+        head: { a: -(hv ? 3 : 5) + 5 * Math.sin(4 * Math.PI * (f - 1 / N)) }, armB: { a: legAng(uF, sw) * (W8 === 'armB' ? 0.35 : 0.9) }, armF: { a: legAng(uB, sw) * (W8 === 'armF' && R.ranged ? 0.6 : 0.9) }, cape: { a: 14 + 10 * Math.sin(4 * Math.PI * f - 1), sx: 1 + 0.06 * Math.sin(4 * Math.PI * f) } };
+      F.push(p); } }
+    if (B === 'float') { const N = 8; fps = 9; for (let i = 0; i < N; i++) { const f = i / N; F.push({ torso: { dy: Math.round(3 * Math.sin(TAU * f)), a: 4 * Math.sin(TAU * f - 0.5) }, head: { a: 5 * Math.sin(TAU * f - 1.2) }, armB: { a: 8 + 14 * Math.sin(TAU * f - 1.4) }, armF: { a: -14 * Math.sin(TAU * f - 1.6) }, chain1: { a: 18 * Math.sin(TAU * f - 1.9) }, chain2: { a: 16 * Math.sin(TAU * f - 2.8) } }); } } }
+  if (anim === 'idle') { const N = hv ? 8 : 6; fps = hv ? 7 : 9;
+    for (let i = 0; i < N; i++) { const f = i / N, br = Math.sin(TAU * f) > 0 ? 1 : 0, p = {};
+      if (B === 'float') { F.push({ torso: { dy: Math.round(2 * Math.sin(TAU * f)), a: 2 * Math.sin(TAU * f - 0.5) }, head: { a: 4 * Math.sin(TAU * f - 1) }, armB: { a: 6 + 8 * Math.sin(TAU * f - 1.2) }, armF: { a: -8 * Math.sin(TAU * f - 1.5) }, chain1: { a: 12 * Math.sin(TAU * f - 1.8) }, chain2: { a: 12 * Math.sin(TAU * f - 2.7) } }); continue; }
+      p.torso = { dy: -br, dx: kind === 'brute' ? Math.round(Math.sin(TAU * f)) : 0, a: kind === 'brute' ? 2 * Math.sin(TAU * f) : 0, sy: kind === 'golem' ? 1 + 0.03 * Math.sin(TAU * f) : 1, sx: kind === 'golem' ? 1 - 0.02 * Math.sin(TAU * f) : 1 };
+      p.head = { a: Math.round(4 * Math.sin(TAU * f + 1)) }; p.jaw = { a: i % 2 ? 12 : 2 }; p.tail = { a: 20 * Math.sin(TAU * f * 2) };
+      p.armF = { a: kind === 'stalker' ? (i % 2 ? -8 : 0) : kind === 'golem' ? 4 * Math.sin(TAU * f) : -3 * Math.sin(TAU * f) }; p.armB = { a: kind === 'stalker' ? (i % 3 === 0 ? 8 : 0) : kind === 'brute' ? 4 * Math.sin(TAU * f) : 4 * Math.sin(TAU * f + 2) };
+      p.cape = { a: 8 + 10 * Math.sin(TAU * f * 2), sx: 1 + 0.05 * Math.sin(TAU * f * 2 + 1) };
+      if (B === 'biped') { p.legB = plant('legB', 0, 0, br); p.legF = plant('legF', 0, 0, br); }
+      F.push(p); } }
+  if (anim === 'attack') { fps = 12;
+    if (B === 'quad') { const wind = { torso: { dx: -5, sy: 0.94 }, head: { dy: -3, a: -16 }, jaw: { a: -4 }, tail: { a: 28 }, legHF: { a: 18, sy: 0.88 }, legHN: { a: 18, sy: 0.88 }, legFF: { a: -8 }, legFN: { a: -8 } };
+      const hit = { torso: { dx: 11, sx: 1.08 }, head: { dx: 6, dy: 3, a: 10 }, jaw: { a: 34 }, tail: { a: -16 }, legHF: { a: 24, dx: 4 }, legHN: { a: 24, dx: 4 }, legFF: { a: -34, dx: 11 }, legFN: { a: -34, dx: 11 } };
+      hold(wind, 4); strike = F.length; F.push({ ...hit, smear: [{ part: 'head', from: { dx: -11, dy: -3, a: -16 }, n: 4 }] }); hold({ ...hit, jaw: { a: 0 } }, 2);
+      hold({ torso: { dx: 7 }, head: { dx: 2, a: 4 }, tail: { a: -6 }, legFF: { a: -16, dx: 6 }, legFN: { a: -16, dx: 6 } }, 2); hold({ torso: { dx: 1 } }, 2); }
+    else { const melee = !R.ranged && B !== 'float', up = W8 === 'armB' ? 165 : melee ? 130 : 35, down = W8 === 'armB' ? 300 : melee ? -75 : -95, other = W8 === 'armB' ? 'armF' : 'armB';
+      const wind = { torso: { dx: -4, a: -9, sy: 0.95 }, head: { a: -12 }, [W8]: { a: up }, [other]: { a: -20 }, cape: { a: 30, sx: 1.1 }, legB: { a: 12 }, legF: { a: -10 }, chain1: { a: -20 }, chain2: { a: -16 } };
+      const hit = { torso: { dx: 8, a: 11, sx: 1.06, sy: 0.97 }, head: { a: 8 }, [W8]: { a: down }, [other]: { a: 25 }, cape: { a: -6 }, legB: { a: 22 }, legF: { a: -26 }, chain1: { a: 24 }, chain2: { a: 20 } };
+      hold(wind, hv ? 5 : 4); strike = F.length; F.push({ ...hit, smear: [{ part: W8, from: { a: up }, n: 3 }] }); hold({ ...hit, [W8]: { a: down + (W8 === 'armB' ? 15 : -12) } }, 2);
+      hold({ torso: { dx: 4, a: 5 }, [W8]: { a: W8 === 'armB' ? 330 : down * 0.5 }, cape: { a: 6 }, legF: { a: -12 }, legB: { a: 10 }, chain1: { a: -10 }, chain2: { a: -14 } }, 2); hold({ torso: { dx: 1 }, chain2: { a: 6 } }, 2); } }
+  if (anim === 'hit') { fps = 12;
+    F.push({ torso: { dx: -5, a: -7, sx: 1.12, sy: 0.85 }, head: { a: -16 }, jaw: { a: 12 }, tail: { a: 20 }, armB: { a: 28 }, armF: { a: 28 }, cape: { a: 28 }, chain1: { a: 26 }, chain2: { a: 20 }, legFF: { a: 10 }, legFN: { a: 10 } });
+    F.push({ torso: { dx: -3, a: -3, sy: 0.93 }, head: { a: -8 }, jaw: { a: 6 }, tail: { a: 10 }, armB: { a: 12 }, armF: { a: 14 }, cape: { a: 14 }, chain1: { a: 14 }, chain2: { a: 16 } });
+    F.push({ torso: { dx: 1, a: 2 }, head: { a: 4 }, tail: { a: -6 }, armF: { a: -6 }, cape: { a: -4 }, chain1: { a: -8 }, chain2: { a: -10 } }); F.push({}); }
+  if (anim === 'death') { fps = 9; const sp = B === 'float' ? 0 : 1, L = (leg, a, s) => (R.len[leg] ? { a, sy: s } : undefined);
+    F.push({ torso: { dx: -5, a: -9, sx: 1.1, sy: 0.88 }, head: { a: -22 }, jaw: { a: 24 }, tail: { a: 26 }, armB: { a: 40 }, armF: { a: 36 }, cape: { a: 34 }, chain1: { a: 30 }, chain2: { a: 24 } });
+    F.push({ torso: { dx: -3, dy: -2, a: -14 }, head: { a: -34 }, jaw: { a: 34 }, tail: { a: 34 }, armB: { a: 60 }, armF: { a: -70 }, cape: { a: 40, sx: 1.12 }, chain1: { a: -24 }, chain2: { a: -30 }, legFF: { a: -14 }, legFN: { a: -18 } });
+    const fall = (k) => ({ torso: { dx: -1, dy: (B === 'float' ? 8 : 5) * k, a: 8 * k, sy: 1 - 0.1 * k }, head: { a: 26 * k }, jaw: { a: 30 }, tail: { a: -22 * k }, armB: { a: -30 * k }, armF: { a: 40 * k }, cape: { a: -10 * k },
+      chain1: { a: 40 * k }, chain2: { a: 50 * k }, legB: L('legB', 34 * k * sp, 1 - 0.18 * k), legF: L('legF', -34 * k * sp, 1 - 0.18 * k), legHF: L('legHF', 40 * k, 1 - 0.2 * k), legHN: L('legHN', 34 * k, 1 - 0.2 * k), legFF: L('legFF', -36 * k, 1 - 0.2 * k), legFN: L('legFN', -40 * k, 1 - 0.2 * k) });
+    F.push(fall(1)); F.push(fall(1.6)); F.push(fall(1.6)); }
+  if (anim === 'melt') { fps = 14; const n = 10, out = {};   // v26.8: overload. He shakes, swells and his seams split before he goes up
+    for (const nm of R.names) { if (nm === 'torso') continue; const [px, py] = R.piv[nm], [tx, ty] = R.piv.torso, d = Math.hypot(px - tx, py - ty + 12) || 1; out[nm] = [(px - tx) / d, (py - ty + 12) / d]; }
+    for (let i = 0; i < n; i++) { const f = i / (n - 1), j = (q) => ((i * 7 + q * 3) % 5) - 2, p = { torso: { dx: j(1) * (0.4 + f), dy: -Math.round(3 * f), sx: 1 + 0.16 * f, sy: 1 + 0.12 * f } };
+      for (const nm in out) p[nm] = { dx: out[nm][0] * 5 * f * f + j(nm.length) * 0.6, dy: out[nm][1] * 5 * f * f, a: j(nm.length + 2) * 6 * f };
+      F.push(p); } }
+  F.fps = fps; F.strike = strike; return F; }
+const PUPANIMS = ['idle', 'walk', 'attack', 'hit', 'death'];
+const PUPF = {};   // per kind and cycle: the posed frames, built once
+function pupFrames(kind, anim) { const k = kind + '|' + anim; let r = PUPF[k]; if (r) return r; const T = pupTimeline(kind, anim); r = T.map(p => pupPose(kind, p)); r.fps = T.fps; r.strike = T.strike; r.dur = T.length / T.fps; return (PUPF[k] = r); }
+/* the box every frame of every cycle fits in, so a kind keeps one size (gallery cards) and draws stay small */
+const PUPBOX = {};
+function pupBox(kind) { if (PUPBOX[kind]) return PUPBOX[kind]; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, fw = 0;
+  for (const a of [...PUPANIMS, 'melt']) for (const F of pupFrames(kind, a)) { fw = F.w; for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) if (F.ix[y * F.w + x] >= 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+  return (PUPBOX[kind] = { x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1, fw }); }
+/* where the cropped frame's top-left sits on screen, given where the still sprite's top-left would be */
+function pupOrg(kind, x0, y0, flip) { const B = pupBox(kind), C = CLANKS[kind]; return [x0 + (flip ? C.w - B.w + PPAD - B.x0 : B.x0 - PPAD), y0 + B.y0 - PPAD]; }
+const pupCvCache = new Map();
+function pupCv(kind, anim, i, T, flip) { const key = [T.tint.join(), T.rim ? T.rim.side + T.rim.c.join() : '', kind, anim, i, flip ? 1 : 0].join('|'); let cv = pupCvCache.get(key); if (cv) return cv; if (pupCvCache.size > 1200) pupCvCache.clear();
+  const F = pupFrames(kind, anim)[i], A = CLANKART[kind], B = pupBox(kind), w = F.w, t = T.tint; cv = document.createElement('canvas'); cv.width = B.w; cv.height = B.h;
+  const cx = cv.getContext('2d'), id = cx.createImageData(B.w, B.h), d = id.data;
+  for (let y = B.y0; y < B.y0 + B.h; y++) for (let x = B.x0; x < B.x0 + B.w; x++) { const n = F.ix[y * w + x]; if (n < 0) continue; const fl = A.fl[n]; let c = fl === 'g' || fl === 'p' || fl === 'o' ? A.rgb[n] : A.rgb[n].map((v, k) => v * t[k]);
+    if (T.rim && fl === 'k' && y < B.y0 + B.h * 0.7) { const xx = x + T.rim.side; if (xx < 0 || xx >= w || F.ix[y * w + xx] < 0) c = T.rim.c; }   // rim light on the side facing the sun or moon
+    const ox = flip ? B.w - 1 - (x - B.x0) : x - B.x0, j = ((y - B.y0) * B.w + ox) * 4; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; }
+  cx.putImageData(id, 0, 0); pupCvCache.set(key, cv); return cv; }
+/* the glow points (eyes, core) of a frame, in the cropped canvas */
+function pupGlow(kind, F, flip) { const B = pupBox(kind), m = ([x, y, tone]) => [flip ? B.w - 1 - (x - B.x0) : x - B.x0, y - B.y0, tone]; return { eyes: F.eyes.map(m), core: m(F.core) }; }
+/* which cycle a clanker on the trail is in: dying, attacking (the wind-up is timed so the strike frame lands as the blow does), flinching, prowling or idle */
+function ckAnim(c, dt) { const was = c.anim; let a = c.dying ? 'melt' : c.tel > 0 || c.atk > 0 ? 'attack' : c.hurtA > 0 ? 'hit' : c.mv ? 'walk' : 'idle';
+  if (a !== was) { c.anim = a; c.at = 0; } else c.at += dt;
+  const F = pupFrames(c.k, a);
+  if (a === 'attack') { const sT = Math.max(0, F.strike) / F.fps; c.at = c.tel > 0 ? (TELL - c.tel) / TELL * sT : F.dur - c.atk; c.atk = Math.max(0, (c.atk || 0) - (c.tel > 0 ? 0 : dt)); }
+  if (c.hurtA > 0) c.hurtA = Math.max(0, c.hurtA - dt);
+  const loop = a === 'idle' || a === 'walk'; c.fi = loop ? Math.floor(c.at * F.fps + c.ph * 3) % F.length : Math.min(F.length - 1, Math.floor(c.at * F.fps)); }
+
 const CKGLOW = { g: [60, 240, 130], o: [255, 150, 40], p: [210, 110, 255] };
 function drawClankers(cam, T) {
-  if (!CK.list.length) return;
+  drawScorch(cam); if (!CK.list.length) { drawScrap(cam); drawDie(cam, T); return; }   // v26.8: scorch under them; pieces and scrap still fly when the last one is gone
   const lit = T.night || E.place === 'doom' || E.place === 'ruins';
   const cglow = (x, y, r, col, a) => { bx.globalAlpha = a; bx.fillStyle = rgb(col); for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(r * r - dy * dy)); bx.fillRect(Math.round(x - w), Math.round(y + dy), w * 2, 1); } bx.globalAlpha = 1; };
   for (const c of CK.list.slice().sort((a, b) => a.lane - b.lane)) {
-    const C = CLANKS[c.k], flip = c.face < 0, f = clankFrame(c), sx = Math.round(c.x - cam - C.w / 2);
-    if (sx > W || sx + C.w < 0) continue;
+    const C = CLANKS[c.k], flip = c.face < 0, sx = Math.round(c.x - cam - C.w / 2 + c.kx) + (c.tel > 0 && Math.floor(c.tel * 30) % 2 ? 1 : 0);   // v26.6: flinch back when hit, shake while winding up
+    if (sx > W + 30 || sx + C.w < -30) continue;
     const bob = C.fly ? Math.round(Math.sin(c.t * 2 + c.ph) * 2) - 8 : 0;
     const fy = GROUND - 3 - c.lane, sy = fy - C.feet + bob;
     bx.globalAlpha = C.fly ? 0.18 : 0.28; bx.fillStyle = 'rgb(20,10,10)'; const sw = Math.round(C.w * 0.32); bx.fillRect(sx + Math.round(C.w / 2) - sw, fy, sw * 2, 1); bx.globalAlpha = 1;   // shadow
-    const cv = clankCv(c.k, T, flip), br = C.breath && f ? C.breath : 0;
-    if (br) { bx.drawImage(cv, 0, 0, C.w, br, sx, sy - 1, C.w, br); bx.drawImage(cv, 0, br, C.w, 1, sx, sy + br - 1, C.w, 1); bx.drawImage(cv, 0, br, C.w, C.h - br, sx, sy + br, C.w, C.h - br); }   // breath: everything above the waist lifts a pixel
-    else bx.drawImage(cv, sx, sy);
-    const lift = y => y < br ? y - 1 : y, px = x => flip ? sx + C.w - 1 - x : sx + x, pulse = 0.55 + 0.45 * Math.sin(S.clock * 4 + c.ph), flare = 1 + c.near * 0.8;   // eyes flare as he comes close
-    for (const [ex, ey, tone] of C.eyes) { cglow(px(ex), sy + lift(ey), 2, CKGLOW[tone], (lit ? 0.45 : 0.25) * pulse * flare); cglow(px(ex), sy + lift(ey), 1, [255, 255, 235], 0.35 * pulse * flare); }
-    const [cx2, cy2, tone] = C.core; cglow(px(cx2), sy + lift(cy2), lit ? 6 : 4, CKGLOW[tone], (lit ? 0.22 : 0.1) * (0.7 + 0.3 * pulse));
-  } }
+    const F = pupFrames(c.k, c.anim || 'idle')[c.fi || 0], [ox, oy] = pupOrg(c.k, sx, sy, flip), G = pupGlow(c.k, F, flip), body = pupCv(c.k, c.anim || 'idle', c.fi || 0, T, flip);   // v26.7: the posed frame of his cycle
+    bx.drawImage(c.hit > 0 && Math.floor(c.hit * 40) % 2 === 0 ? whiteOf(body) : body, ox, oy);   // v26.6: flashes white when hit
+    const px = x => ox + x, lift = y => y - sy + oy, pulse = 0.55 + 0.45 * Math.sin(S.clock * 4 + c.ph), flare = 1 + c.near * 0.8 + (c.tel > 0 ? 2.2 : 0);   // eyes flare as he comes close, and blaze before an attack (v26.6)
+    for (const [ex, ey, tone] of G.eyes) { cglow(px(ex), sy + lift(ey), 2, CKGLOW[tone], (lit ? 0.45 : 0.25) * pulse * flare); cglow(px(ex), sy + lift(ey), 1, [255, 255, 235], 0.35 * pulse * flare); }
+    const [cx2, cy2, tone] = G.core; if (c.anim !== 'death' || c.fi < 3) cglow(px(cx2), sy + lift(cy2), lit ? 6 : 4, CKGLOW[tone], (lit ? 0.22 : 0.1) * (0.7 + 0.3 * pulse));
+    if (c.tel > 0) for (const [ex, ey] of G.eyes) { bx.fillStyle = Math.floor(c.tel * 16) % 2 ? 'rgb(255,255,235)' : rgb(CKGLOW[tone === 'p' ? 'p' : 'o']); bx.fillRect(px(ex) - 1, sy + lift(ey) - 1, 3, 3); }   // v26.6: the tell
+  }
+  drawScrap(cam); drawDie(cam, T); }
+
+/* ---- v26.6: shots hit. Every weapon hurts clankers: a hit flinches them and flashes them white; at 0 HP they blow apart into their own scrap, with sparks, smoke and a fireball.
+   Most of them fight back: a tell (eyes blaze, the body shakes), then a claw swipe up close or a slow glowing orb. He can jump a swipe, shoot an orb down, or ride on.
+   Nothing here touches the ground: scrap and sparks land on it and fade ---- */
+const CKHP = { hound: 3, wraith: 3, stalker: 4, reaper: 4, brute: 7, golem: 9 };
+const CKATK = { hound: { m: 1, reach: 24, dmg: 8 }, stalker: { m: 1, reach: 28, dmg: 10 }, brute: { m: 1, reach: 30, dmg: 14 }, reaper: { orb: 'g', dmg: 7, sp: 80 }, golem: { orb: 'o', dmg: 12, sp: 64, big: 1 }, wraith: null };   // the Chain wraith only floats
+const FIGHT = { orbs: [], swipes: [], scrap: [], sparks: [] };
+const TELL = 0.55;
+const whiteCache = new WeakMap();
+function whiteOf(cv) { let w = whiteCache.get(cv); if (w) return w; w = document.createElement('canvas'); w.width = cv.width; w.height = cv.height; const c = w.getContext('2d');
+  c.drawImage(cv, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = 'rgb(255,250,236)'; c.fillRect(0, 0, w.width, w.height); c.globalCompositeOperation = 'source-over'; whiteCache.set(cv, w); return w; }
+const clankWhites = new Map();
+function clankWhite(kind, flip) { const key = kind + (flip ? 1 : 0); let cv = clankWhites.get(key); if (cv) return cv; const A = CLANKART[kind], w = A.w, h = A.h;
+  cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'), id = cx.createImageData(w, h), d = id.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (A.ix[y * w + x] < 0) continue; const j = (y * w + (flip ? w - 1 - x : x)) * 4; d[j] = 255; d[j + 1] = 250; d[j + 2] = 236; d[j + 3] = 255; }
+  cx.putImageData(id, 0, 0); clankWhites.set(key, cv); return cv; }
+/* where a clanker stands, the same sums drawClankers uses */
+function ckBox(c) { const C = CLANKS[c.k], bob = C.fly ? Math.round(Math.sin(c.t * 2 + c.ph) * 2) - 8 : 0, fy = GROUND - 3 - c.lane; return { C, x0: c.x - C.w / 2 + c.kx, y0: fy - C.feet + bob, fy }; }
+function ckSolid(c, wx, y) { const { C, x0, y0 } = ckBox(c), lx = Math.floor(wx - x0), ly = Math.floor(y - y0); if (lx < 0 || ly < 0 || lx >= C.w || ly >= C.h) return false;
+  return CLANKART[c.k].ix[ly * C.w + (c.face < 0 ? C.w - 1 - lx : lx)] >= 0; }
+function ckNear(wx, y, r) { const out = []; for (const c of CK.list) { if (c.dead) continue; const { C, x0, y0 } = ckBox(c), dx = Math.max(x0 + 6 - wx, 0, wx - (x0 + C.w - 6)), dy = Math.max(y0 + 4 - y, 0, y - (y0 + C.h)); if (dx * dx + dy * dy <= r * r) out.push(c); } return out; }
+function ckDamage(c, dmg, hx, hy, dir) { if (c.dead || c.dying) return; c.hp -= dmg; c.hit = 0.16; if (!(c.tel > 0) && !(c.atk > 0)) c.hurtA = pupFrames(c.k, 'hit').dur;   // v26.7: the flinch cycle, unless he is mid-swing c.kx = Math.max(-4, Math.min(4, c.kx + (dir || 1) * Math.min(3, 1 + dmg))); c.cd = Math.min(c.cd, 0.5);
+  for (let i = 0; i < 4 + Math.min(8, dmg * 2); i++) { const a = rnd(-Math.PI, 0) - (dir < 0 ? 0 : 0); FIGHT.sparks.push({ x: hx, y: hy, vx: Math.cos(a) * rnd(30, 90) + (dir || 1) * 30, vy: Math.sin(a) * rnd(30, 90), age: 0, life: rnd(0.15, 0.4), c: i % 3 ? RGB.y : RGB.w }); }
+  if (c.hp <= 0) ckKill(c, dir || 1); }   // v26.8: the kill (deaths section)
+/* blown apart: the sprite is cut into 4x4 pieces that fly off, bounce on the trail and fade; a fireball, smoke and a shake */
+function ckDie(c, dir) { c.dead = true; const { C, x0, y0, fy } = ckBox(c), T = TOD[E.tod], flip = c.face < 0, an = c.anim || 'idle', fi = c.fi || 0, cv = pupCv(c.k, an, fi, T, flip), B = pupBox(c.k), F = pupFrames(c.k, an)[fi], [ox, oy] = pupOrg(c.k, x0, y0, flip), cx = x0 + C.w / 2, cy = y0 + C.h * 0.55;   // v26.7: the pieces come off the pose he died in
+  for (let ty = 0; ty < B.h; ty += 4) for (let tx = 0; tx < B.w; tx += 4) { let n = 0; for (let y = ty; y < Math.min(B.h, ty + 4); y++) for (let x = tx; x < Math.min(B.w, tx + 4); x++) if (F.ix[(B.y0 + y) * F.w + B.x0 + (flip ? B.w - 1 - x : x)] >= 0) n++;
+    if (n < 5 || Math.random() < 0.35) continue; const px = ox + tx + 2, py = oy + ty + 2, ax = px - cx, ay = py - cy, d = Math.hypot(ax, ay) || 1, sp = rnd(50, 150);
+    FIGHT.scrap.push({ cv, sx: tx, sy: ty, x: px - 2, y: py - 2, vx: ax / d * sp * 0.8 + dir * rnd(10, 60), vy: ay / d * sp * 0.6 - rnd(60, 150), age: 0, life: rnd(1.4, 2.4), floor: fy - rnd(0, 4), rest: 0 }); }
+  const [, , tone] = C.core, glow = CKGLOW[tone];
+  for (let i = 0; i < 24; i++) { const a = rnd(0, TAU), sp = rnd(40, 160); FIGHT.sparks.push({ x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, age: 0, life: rnd(0.3, 0.8), c: i % 4 === 0 ? glow : i % 2 ? RGB.y : RGB.o }); }
+  for (let i = 0; i < 14; i++) S.smoke.push({ x: cx + rnd(-C.w * 0.3, C.w * 0.3), y: cy + rnd(-C.h * 0.3, C.h * 0.2), vx: rnd(-20, 20), vy: rnd(-30, -6), age: 0, life: rnd(0.8, 1.6), s: i < 6 ? 2 : 1 });
+  S.kit.booms.push({ wx: cx, y: fy, p: 1, s: c.k === 'golem' || c.k === 'brute' ? 16 : 12, age: 0, seed: Math.random() * 99, boom: true }); S.kit.flash = Math.max(S.kit.flash, 0.2);
+  S.shake = Math.max(S.shake || 0, c.k === 'golem' || c.k === 'brute' ? 0.35 : 0.25); }
+/* a shot: walk the segment it moved this frame, 2 px at a time, and stop on the first solid clanker pixel or orb */
+const BOLTDMG = b => b.plasma ? 3 : b.blast ? 2 : b.pellet ? 0.6 : b.tracer ? 1 : b.vx * b.vx + b.vy * b.vy > 700 * 700 ? 1.5 : 1;
+function ckBolt(b, ox, oy) { if (!CK.list.length && !FIGHT.orbs.length) return false; const n = Math.max(1, Math.ceil(Math.hypot(b.x - ox, b.y - oy) / 2));
+  for (let i = 1; i <= n; i++) { const x = ox + (b.x - ox) * i / n, y = oy + (b.y - oy) * i / n;
+    for (const o of FIGHT.orbs) if (!o.dead && Math.abs(o.x - x) < (o.big ? 5 : 4) && Math.abs(o.y - y) < (o.big ? 5 : 4)) { o.dead = true; orbPop(o); b.dead = true; return true; }
+    for (const c of CK.list) if (!c.dead && ckSolid(c, x, y)) { b.dead = true; b.x = x; b.y = y; ckDamage(c, BOLTDMG(b), x, y, Math.sign(b.vx) || 1);
+      boltBurst(b, b.plasma ? 10 : 4, b.plasma ? [RGB['!'], RGB['?'], RGB.c] : b.blast ? [RGB.l, RGB.c] : [RGB.y, RGB.o, RGB.w], 60, false); return true; } }
+  return false; }
+/* the whip's crack, the saber's cut, the lightning and every blast, once each */
+function ckKit(K) {
+  for (const p of K.pops) if (!p.hit) { p.hit = true; for (const c of ckNear(p.x, p.y, 10)) ckDamage(c, 2.5, p.x, p.y, Math.sign(c.x - riderAt()[0]) || 1); }
+  for (const s of K.slashes) if (!s.hit) { s.hit = true; for (const c of ckNear(s.x, s.y, s.r + 6)) ckDamage(c, 3, s.x + s.r, s.y, 1); }
+  for (const z of K.zaps) if (!z.hit) { z.hit = true; const got = new Set(), n = Math.ceil(Math.hypot(z.ex - z.x, z.ey - z.y) / 3);
+    for (let i = 0; i <= n; i++) { const x = z.x + (z.ex - z.x) * i / n, y = z.y + (z.ey - z.y) * i / n; for (const c of ckNear(x, y, 3)) if (!got.has(c)) { got.add(c); ckDamage(c, 2.5, x, y, Math.sign(z.ex - z.x) || 1); } } }
+  for (const e of K.booms) if (!e.hit) { e.hit = true; if (e.p !== 1) continue; const r = e.s * 1.9; for (const c of ckNear(e.wx, e.y - e.s * 0.6, r)) ckDamage(c, e.s >= 15 ? 7 : 6, c.x, e.y - e.s, Math.sign(c.x - e.wx) || 1); } }
+/* he gets hurt: a flash, a shake, the bar drains. At 0 HP he loses a life and comes back full; with no lives left the ride starts over */
+function hurtRider(dmg, x, y) { if (HP.inv > 0 || B.mode === 'build') return; HP.hp = Math.max(0, HP.hp - dmg); HP.inv = 0.9; HP.hurt = 0.6; S.shake = Math.max(S.shake || 0, 0.2);
+  for (let i = 0; i < 8; i++) { const a = rnd(0, TAU); FIGHT.sparks.push({ x, y, vx: Math.cos(a) * rnd(30, 80), vy: Math.sin(a) * rnd(30, 80) - 20, age: 0, life: rnd(0.2, 0.45), c: i % 2 ? [242, 72, 86] : [255, 250, 236] }); }
+  const ry = riderAt()[1] - 22; KY.pops.push({ msg: '-' + dmg + ' HP', dx: 0, y: ry, t: 0, col: [242, 72, 86] });
+  if (HP.hp > 0) return;
+  HP.lives -= 1; HP.lifeFlash = 0.9;
+  if (HP.lives > 0) { HP.hp = HP.max; HP.inv = 2; KY.pops.push({ msg: '-1 LIFE', dx: 0, y: ry - 10, t: 0, col: [255, 110, 110] }); return; }
+  KY.pops.push({ msg: 'OUT OF LIVES', dx: 0, y: ry - 10, t: 0, col: [255, 110, 110] }); HP.lives = 3; HP.hp = 40; HP.inv = 2.5; FIGHT.orbs.length = 0; S.wait = 1.2; }
+function orbPop(o) { const col = CKGLOW[o.tone]; for (let i = 0; i < (o.big ? 14 : 9); i++) { const a = rnd(0, TAU), sp = rnd(20, 70); FIGHT.sparks.push({ x: o.x, y: o.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0, life: rnd(0.2, 0.5), c: i % 3 ? col : [255, 255, 235] }); } }
+function ckFight(dt) {
+  ckKit(S.kit);
+  HP.inv = Math.max(0, (HP.inv || 0) - dt); HP.hurt = Math.max(0, (HP.hurt || 0) - dt);
+  const [rx, ry] = riderAt(), hx = rx, hy = ry - 14, rv = gaitOf(S.v.gait).speed * gaitSpeed(), cam = S.cam || 0, jumping = jumpLift() > 10;
+  for (const c of CK.list) { if (c.dead) continue; c.hit = Math.max(0, c.hit - dt); if (c.dying) continue; c.kx *= Math.pow(0.002, dt); if (Math.abs(c.kx) < 0.3) c.kx = 0;
+    const Q = CKATK[c.k]; if (!Q || S.wait > 0) continue; const { C, x0, y0 } = ckBox(c), on = x0 + C.w > cam && x0 < cam + W, dx = rx - c.x;
+    if (c.tel > 0) { c.tel -= dt; c.face = Math.sign(dx) || c.face; if (c.tel > 0) continue; c.tel = 0; c.cd = rnd(1.6, 3.2); { const P = pupFrames(c.k, 'attack'); c.atk = P.dur - Math.max(0, P.strike) / P.fps; }   // v26.7: the follow-through plays on
+      if (Q.m) { const ex = c.x + c.face * C.w * 0.35, ey = y0 + C.h * 0.4; FIGHT.swipes.push({ x: ex, y: ey, face: c.face, age: 0, life: 0.22, col: CKGLOW[CLANKS[c.k].eyes[0][2]] });
+        if (Math.abs(dx) < Q.reach + C.w * 0.35 && !jumping) hurtRider(Q.dmg, hx, hy); }
+      else { const [ex, ey] = CLANKS[c.k].eyes[0], ox = c.face < 0 ? x0 + C.w - 1 - ex : x0 + ex, oy = y0 + ey, lead = rv * Math.abs(dx) / Q.sp * 0.6, tx = rx + lead - ox, ty = hy - oy, d = Math.hypot(tx, ty) || 1;
+        FIGHT.orbs.push({ x: ox, y: oy, vx: tx / d * Q.sp, vy: ty / d * Q.sp, age: 0, life: 3.2, tone: Q.orb, big: Q.big, dmg: Q.dmg }); }
+      continue; }
+    c.cd -= dt; if (c.cd > 0 || !on) continue;
+    if (Q.m ? (dx > -Q.reach - C.w * 0.3 && dx < Q.reach + C.w * 0.3 + rv * TELL) : (Math.abs(dx) > 40 && Math.abs(dx) < 190)) c.tel = TELL; }
+  for (const o of FIGHT.orbs) { o.age += dt; o.x += o.vx * dt; o.y += o.vy * dt;
+    if (!o.dead && Math.abs(o.x - hx) < 10 && Math.abs(o.y - hy) < 16) { o.dead = true; orbPop(o); hurtRider(o.dmg, o.x, o.y); }
+    else if (!o.dead && (o.y > GROUND + 2 || o.age > o.life)) { o.dead = true; orbPop(o); } }
+  FIGHT.orbs = FIGHT.orbs.filter(o => !o.dead);
+  for (const s of FIGHT.swipes) s.age += dt; FIGHT.swipes = FIGHT.swipes.filter(s => s.age < s.life);
+  for (const p of FIGHT.scrap) { p.age += dt; if (p.rest) continue; p.vy += 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.y > p.floor) { p.y = p.floor; if (p.vy > 60) { p.vy *= -0.35; p.vx *= 0.5; } else { p.vy = 0; p.vx = 0; p.rest = 1; } } }
+  FIGHT.scrap = FIGHT.scrap.filter(p => p.age < p.life && p.x > cam - 40);
+  for (const p of FIGHT.sparks) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 160 * dt; } FIGHT.sparks = FIGHT.sparks.filter(p => p.age < p.life);
+  if (clankLevel() === 'off') { FIGHT.orbs.length = 0; FIGHT.swipes.length = 0; } }
+function drawScrap(cam) { for (const p of FIGHT.scrap) { bx.globalAlpha = Math.min(1, (p.life - p.age) / 0.5); bx.drawImage(p.cv, p.sx, p.sy, 4, 4, Math.round(p.x - cam), Math.round(p.y), 4, 4); } bx.globalAlpha = 1; }
+function drawFight(cam) {
+  const op = bx.globalCompositeOperation, ring = (x, y, r, col, a) => { bx.globalAlpha = a; bx.fillStyle = rgb(col); for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(r * r - dy * dy)); bx.fillRect(Math.round(x - w), Math.round(y + dy), w * 2, 1); } };
+  for (const o of FIGHT.orbs) { const x = o.x - cam, y = o.y, col = CKGLOW[o.tone], r = o.big ? 3 : 2, pul = Math.floor(o.age * 12) % 2;
+    bx.globalCompositeOperation = 'lighter'; ring(x, y, r + 5, col, 0.14); ring(x, y, r + 2, col, 0.28); bx.globalCompositeOperation = op;
+    for (let i = 1; i <= 4; i++) { bx.globalAlpha = 0.5 - i * 0.1; bx.fillStyle = rgb(col); bx.fillRect(Math.round(x - o.vx * 0.02 * i), Math.round(y - o.vy * 0.02 * i), 1, 1); }
+    ring(x, y, r, col, 1); ring(x, y, r - 1 + pul, [255, 255, 235], 1); }
+  for (const s of FIGHT.swipes) { const u = s.age / s.life, x = s.x - cam; bx.fillStyle = rgb(u < 0.3 ? [255, 255, 235] : s.col);
+    for (let k = 0; k < 3; k++) { const r = 9 + k * 3; for (let t = 0; t <= 12; t++) { const th = -Math.PI / 2 + (t / 12) * Math.PI * Math.min(1, u * 3); bx.globalAlpha = 1 - u; bx.fillRect(Math.round(x + s.face * Math.cos(th) * r * 0.7), Math.round(s.y + Math.sin(th) * r + k * 2), 1, 1); } } }
+  for (const p of FIGHT.sparks) { bx.globalAlpha = Math.max(0, 1 - p.age / p.life); bx.fillStyle = rgb(p.c); bx.fillRect(Math.round(p.x - cam), Math.round(p.y), 1, 1); }
+  bx.globalAlpha = 1; }
+
+/* ---- v26.8: deaths. A kill freezes the game a few frames (hit-stop), flashes and kicks the screen, then one of three styles:
+   gib: he comes apart at the joints; head, jaw, limbs, tail and chain fly off spinning, bounce and settle, oil and slime spurt, the trunk blows.
+   launch: the blow throws the whole body back end over end; it slams the trail, bounces once and goes up in a big blast.
+   melt: overload. He shakes, swells and splits at the seams, then a huge blast throws every piece out.
+   Blasts get a ring, a fireball, embers, a smoke column and a scorch mark drawn on top of the trail (the trail itself never changes) ---- */
+const DEATHS = [['gib', 'Gib'], ['launch', 'Launch'], ['melt', 'Meltdown']];
+let PUPDEATH = 'gib';   // Art's pick (Dec 11). launch and melt stay as alternates
+const DIE = { bits: [], rings: [], scorch: [] };
+const pupPaintCache = new Map();
+/* a whole padded frame in the clanker's colours (for pieces and the thrown body; no crop, so they can turn freely) */
+function pupPaint(kind, key, mk, T, flip) { const k = [T.tint.join(), T.rim ? T.rim.side : '', kind, key, flip ? 1 : 0].join('|'); let cv = pupPaintCache.get(k); if (cv) return cv; if (pupPaintCache.size > 1500) pupPaintCache.clear();
+  const F = mk(), A = CLANKART[kind], w = F.w, h = F.h, t = T.tint; cv = document.createElement('canvas'); cv.width = w; cv.height = h; const cx = cv.getContext('2d'), id = cx.createImageData(w, h), d = id.data;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const n = F.ix[y * w + x]; if (n < 0) continue; const fl = A.fl[n]; let c = fl === 'g' || fl === 'p' || fl === 'o' ? A.rgb[n] : A.rgb[n].map((v, q) => v * t[q]);
+    if (T.rim && fl === 'k') { const xx = x + T.rim.side; if (xx < 0 || xx >= w || F.ix[y * w + xx] < 0) c = T.rim.c; }
+    const j = (y * w + (flip ? w - 1 - x : x)) * 4; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = 255; }
+  cx.putImageData(id, 0, 0); pupPaintCache.set(k, cv); return cv; }
+/* how far a piece reaches below its joint at a turn, so it lands on the trail and not through it */
+const PDROP = {};
+function pieceDrop(kind, part, st) { const k = kind + part + st; if (k in PDROP) return PDROP[k]; const F = pupPose(kind, { only: part, [part]: { a: st * 45 } }), py = PPAD + pupParts(kind).piv[part][1]; let m = 0;
+  for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) if (F.ix[y * F.w + x] >= 0) m = Math.max(m, y - py); return (PDROP[k] = m); }
+const pieceCv = (kind, part, st, T, flip) => pupPaint(kind, 'part|' + part + '|' + st, () => pupPose(kind, { only: part, [part]: { a: st * 45 } }), T, flip);
+const bodyCv = (kind, st, T, flip) => { const A = CLANKART[kind]; return pupPaint(kind, 'all|' + st, () => pupPose(kind, { all: { a: st * 45, c: [A.w / 2, A.h / 2] } }), T, flip); };
+/* the kill: hit-stop, flash, kick, then the style */
+function ckKill(c, dir) { c.dying = 1; c.ddir = dir || 1; c.tel = 0; c.atk = 0; c.hurtA = 0; const big = c.k === 'golem' || c.k === 'brute';
+  S.hstop = big ? 0.09 : 0.07; S.kit.flash = Math.max(S.kit.flash, 0.12); S.shake = Math.max(S.shake || 0, big ? 0.3 : 0.2);
+  if (PUPDEATH === 'gib') dieGib(c, 1); else if (PUPDEATH === 'launch') dieLaunch(c); }   // melt plays its overload cycle first (stepClankers), then dieBoom
+function dieOrigin(c) { const { x0, y0, fy } = ckBox(c); return { ox: x0 - PPAD, oy: y0 - PPAD, fy }; }
+/* every part flies off its joint, spinning; force 1 for a gib, 1.8 for a meltdown */
+function dieGib(c, force) { c.dead = true; const R = pupParts(c.k), A = CLANKART[c.k], flip = c.face < 0, { ox, oy, fy } = dieOrigin(c), W2 = A.w + PPAD * 2, [tx, ty] = R.piv.torso, dir = c.ddir || 1;
+  for (const nm of R.names) { const [px, py] = R.piv[nm], ux = (flip ? -1 : 1) * (px - tx), uy = py - ty - 10, d = Math.hypot(ux, uy) || 1, head = nm === 'head', tor = nm === 'torso';
+    const sp = tor ? 30 : rnd(70, 130) * force, vx = tor ? dir * 20 : ux / d * sp + dir * rnd(20, 70) * force, vy = tor ? -60 : head ? -rnd(230, 290) * force : uy / d * sp - rnd(110, 190) * force;
+    DIE.bits.push({ k: c.k, part: nm, flip, x: ox, y: oy, vx, vy, ang: 0, spin: tor ? dir * 2 : (Math.random() < 0.5 ? -1 : 1) * rnd(6, 14) * (head ? 1.4 : 1), pvx: flip ? W2 - 1 - (PPAD + px) : PPAD + px, pvy: PPAD + py,
+      floor: fy, gy: fy, age: 0, life: rnd(2.4, 3.2) + (head ? 1 : 0), rest: 0, roll: head ? 1 : 0, twitch: !tor && !head && Math.random() < 0.5 ? rnd(0.5, 1.4) : 0, oil: tor ? 0.5 : 0.25 }); }
+  const cx = ox + PPAD + A.w / 2, cy = oy + PPAD + A.h * 0.5;
+  dieBlast(cx, cy, fy, c.k, force > 1 ? 1.6 : 0.8); }
+/* the body thrown back end over end; it blows when it lands the second time */
+function dieLaunch(c) { c.dead = true; const A = CLANKART[c.k], flip = c.face < 0, { ox, oy, fy } = dieOrigin(c), dir = c.ddir || 1, W2 = A.w + PPAD * 2;
+  DIE.bits.push({ k: c.k, body: 1, flip, x: ox, y: oy, vx: dir * rnd(150, 190), vy: -rnd(170, 210), ang: 0, spin: dir * rnd(8, 11), pvx: W2 / 2, pvy: PPAD + A.h / 2, floor: fy - Math.round(A.h * 0.45), age: 0, life: 9, rest: 0, hits: 0, oil: 0.9 }); }
+/* the blast: ring, fireball, embers, sparks in his glow colour, a smoke column, a scorch on the trail */
+function dieBlast(x, y, fy, kind, size) { const glow = CKGLOW[CLANKS[kind].core[2]];
+  DIE.rings.push({ x, y, age: 0, life: 0.35, r: 28 * size }); if (size > 1.2) DIE.rings.push({ x, y, age: -0.08, life: 0.45, r: 44 * size });
+  S.kit.booms.push({ wx: x, y: fy, p: 1, s: Math.round(12 * size + 4), age: 0, seed: Math.random() * 99, boom: true }); S.kit.flash = Math.max(S.kit.flash, 0.18 * size);
+  for (let i = 0; i < 26 * size; i++) { const a = rnd(0, TAU), sp = rnd(50, 190) * size; FIGHT.sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50, age: 0, life: rnd(0.4, 1.2), c: i % 4 === 0 ? glow : i % 2 ? RGB.y : RGB.o }); }
+  for (let i = 0; i < 10 * size; i++) FIGHT.sparks.push({ x: x + rnd(-6, 6), y, vx: rnd(-30, 30), vy: -rnd(120, 220), age: 0, life: rnd(1, 1.8), c: [255, 196, 90] });   // embers
+  for (let i = 0; i < 22 * size; i++) S.smoke.push({ x: x + rnd(-8, 8) * size, y: y - rnd(0, 30) * size, vx: rnd(-8, 8), vy: -rnd(14, 46), age: -rnd(0, 0.5), life: rnd(1.6, 3), s: i % 3 ? 2 : 1 });   // the column
+  DIE.scorch.push({ x, y: fy, w: Math.round(16 * size + 6), age: 0, life: 7 });
+  S.shake = Math.max(S.shake || 0, 0.18 + 0.12 * size); }
+function dieBoom(c) { dieGib(c, 1.8); S.hstop = 0.06; }   // melt: the overload goes up and throws everything
+function stepDie(dt) {
+  for (const b of DIE.bits) { b.age += dt; if (b.age > b.life) continue;
+    if (!b.rest) { b.vy += 420 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.ang += b.spin * dt;
+      if (b.oil > 0 && Math.random() < 0.7) { b.oil -= dt; const g = CKGLOW[CLANKS[b.k].core[2]], pv = [b.x + b.pvx, b.y + b.pvy]; FIGHT.sparks.push({ x: pv[0], y: pv[1], vx: -b.vx * 0.2 + rnd(-30, 30), vy: rnd(-60, 10), age: 0, life: rnd(0.3, 0.7), c: Math.random() < 0.6 ? [34, 22, 20] : g }); }   // oil and slime spurt from the joint
+      if (Math.random() < dt * 22) S.smoke.push({ x: b.x + b.pvx, y: b.y + b.pvy, vx: rnd(-6, 6), vy: rnd(-12, -2), age: 0, life: rnd(0.4, 0.8), s: 1 });   // smoke trail
+      if (b.gy !== undefined) b.floor = b.gy - pieceDrop(b.k, b.part, ((Math.round(b.ang / (Math.PI / 4)) % 8) + 8) % 8);
+      if (b.y + b.pvy > b.floor) { b.y = b.floor - b.pvy; S.smoke.push({ x: b.x + b.pvx, y: b.floor + 2, vx: rnd(-20, 20), vy: -rnd(4, 14), age: 0, life: 0.5, s: 2 });
+        if (b.body) { b.hits++; if (b.hits >= 2 || Math.abs(b.vy) < 90) { b.age = b.life; dieBlast(b.x + b.pvx, b.y + b.pvy, b.floor + Math.round(CLANKART[b.k].h * 0.45), b.k, 1.5);
+            dieScrap(b.k, b.x + b.pvx, b.y + b.pvy, b.flip, Math.sign(b.vx), b.floor + Math.round(CLANKART[b.k].h * 0.45)); continue; } }
+        if (Math.abs(b.vy) > 70) { b.vy *= -0.4; b.vx *= 0.6; b.spin *= 0.6; } else { b.vy = 0; if (b.roll && Math.abs(b.vx) > 8) { b.vx *= Math.pow(0.25, dt); b.spin = b.vx / 5; } else { b.rest = 1; b.vx = 0; b.ang = Math.round(b.ang / (Math.PI / 4)) * Math.PI / 4; } } } }
+    else if (b.twitch && b.age > b.twitch) { b.twitch = Math.random() < 0.5 ? b.age + rnd(0.15, 0.5) : 0; b.ang += (Math.random() < 0.5 ? -1 : 1) * Math.PI / 4; b.tw = 0.08; }   // a limb twitches
+    if (b.tw) b.tw = Math.max(0, b.tw - dt);
+    if (b.age > b.life - 0.05 && !b.spark) { b.spark = 1; for (let i = 0; i < 4; i++) FIGHT.sparks.push({ x: b.x + b.pvx, y: b.y + b.pvy, vx: rnd(-40, 40), vy: -rnd(40, 90), age: 0, life: 0.3, c: RGB.y }); } }   // one last spark
+  DIE.bits = DIE.bits.filter(b => b.age < b.life);
+  for (const r of DIE.rings) r.age += dt; DIE.rings = DIE.rings.filter(r => r.age < r.life);
+  for (const q of DIE.scorch) q.age += dt; DIE.scorch = DIE.scorch.filter(q => q.age < q.life); }
+/* the scorch sits on the trail under everything that stands on it */
+function drawScorch(cam) { for (const q of DIE.scorch) { const fade = Math.min(1, (q.life - q.age) / 2), x0 = Math.round(q.x - cam); bx.fillStyle = 'rgb(30,20,18)';
+    for (let dy = -2; dy <= 2; dy++) { const hw = Math.round(q.w * Math.sqrt(1 - (dy / 3) * (dy / 3))); for (let dx = -hw; dx <= hw; dx++) { const dens = (1 - Math.abs(dx) / (hw + 1)) * 0.9 * fade, b = BAYER[((q.y + dy) & 3) * 4 + ((x0 + dx) & 3)] + 0.5; if (b < dens) bx.fillRect(x0 + dx, q.y + dy, 1, 1); } } } }
+function drawDie(cam, T) {
+  for (const b of DIE.bits) { const st = ((Math.round(b.ang / (Math.PI / 4)) % 8) + 8) % 8, cv = b.body ? bodyCv(b.k, st, T, b.flip) : pieceCv(b.k, b.part, st, T, b.flip), fade = b.life - b.age;
+    if (fade < 0.6 && Math.floor(fade * 14) % 2) continue;   // blink out
+    bx.drawImage(b.tw ? whiteOf(cv) : cv, Math.round(b.x - cam), Math.round(b.y)); }
+  for (const r of DIE.rings) { if (r.age < 0) continue; const u = r.age / r.life, rad = Math.round(r.r * (1 - Math.pow(1 - u, 2.5))), x = r.x - cam; bx.fillStyle = rgb(u < 0.3 ? [255, 250, 230] : u < 0.6 ? [255, 196, 90] : [214, 96, 40]);
+    const n = Math.max(12, rad * 5); for (let i = 0; i < n; i++) { const a = i / n * TAU; bx.fillRect(Math.round(x + Math.cos(a) * rad), Math.round(r.y + Math.sin(a) * rad * 0.55), u < 0.5 ? 2 : 1, 1); } } }
+/* the thrown body bursts into 4x4 scrap off his own pixels */
+function dieScrap(kind, cx, cy, flip, dir, fy) { const F = pupFrames(kind, 'idle')[0], T = TOD[E.tod], cv = pupPaint(kind, 'idle0', () => F, T, flip), ox = cx - F.w / 2, oy = cy - F.h / 2;
+  for (let ty = 0; ty < F.h; ty += 4) for (let tx = 0; tx < F.w; tx += 4) { let n = 0; for (let y = ty; y < Math.min(F.h, ty + 4); y++) for (let x = tx; x < Math.min(F.w, tx + 4); x++) if (F.ix[y * F.w + (flip ? F.w - 1 - x : x)] >= 0) n++;
+    if (n < 5 || Math.random() < 0.3) continue; const px = ox + tx + 2, py = oy + ty + 2, ax = px - cx, ay = py - cy, d = Math.hypot(ax, ay) || 1, sp = rnd(70, 190);
+    FIGHT.scrap.push({ cv, sx: tx, sy: ty, x: px - 2, y: py - 2, vx: ax / d * sp + dir * rnd(10, 60), vy: ay / d * sp * 0.7 - rnd(90, 190), age: 0, life: rnd(1.6, 2.6), floor: fy - rnd(0, 4), rest: 0 }); } }
 
 function draw() {
   const v = S.v, sc = sceneFor(E.place, E.tod), T = sc.T, G = GAITS[v.gait], foot = onFoot(), P0 = foot ? actPose(basePose(v)) : rigPose(actPose(basePose(v))), F = foot ? footFrame(P0, T) : frameFor(P0, S.ph, G.N), fr = F.cv, rig = isRig();
@@ -604,12 +922,13 @@ function draw() {
   if (S.streaks && S.streaks.length) { bx.fillStyle = rgb(T.night ? [190, 205, 230] : tinted([252, 236, 196])); for (const p of S.streaks) { const u = p.age / p.life; bx.globalAlpha = (T.night ? 0.22 : 0.34) * Math.sin(Math.PI * Math.min(1, u * 1.2)); bx.fillRect(Math.round(p.x - cam - p.len), Math.round(p.y), p.len, 1); } bx.globalAlpha = 1; }
   if (F.board) boardGlow(bx, fx + HB.x, hy + F.oy + F.board, GROUND - 1, T.night);
   bx.drawImage(fr, fx, hy + (F.oy || 0)); if (rig) drawWheels(bx, fx, hy, RD.rig, S.x);
+  if (HP.hurt > 0 && Math.floor(HP.hurt * 20) % 2 === 0) bx.drawImage(whiteOf(fr), fx, hy + (F.oy || 0));   // v26.6: he flashes when hit
   if (VFX.aura) auraOutline(fr, fx, hy + (F.oy || 0), T);   // v26.3: the power-up runs up his outline
   S.muzzle = F.muzzle ? [S.x + F.dx + F.muzzle[0], hy + F.muzzle[1]] : null;
   if (F.gmuzzle) { S.gmuzzle = [S.x + F.dx + F.gmuzzle[0], hy + F.gmuzzle[1]]; const th = (P0.gaim || 0) * Math.PI / 180; S.gdir = aimOn() ? aimVec(S.gmuzzle, 0, -40) : [Math.cos(th), -Math.sin(th)]; } else S.gmuzzle = null;
   { const p = P0, th = (p.shot ?? p.aim ?? 0) * Math.PI / 180; S.mdir = aimOn() && S.muzzle && p.hands === 'gun' ? aimVec(S.muzzle) : [Math.cos(th), -Math.sin(th)]; S.anchor = F.muzzle && p.hands === 'gun' && p.wpn === 'whip' ? S.muzzle : null; }
   drawDrones(cam, T);
-  drawKit(S.kit, cam); drawKyber(cam, T);
+  drawKit(S.kit, cam); drawFight(cam); drawKyber(cam, T);   // v26.6: orbs and claw swipes
   const sm = rgb(tinted(R.STEEL[5])); bx.fillStyle = sm;
   for (const p of S.smoke) { bx.globalAlpha = 0.7 * (1 - p.age / p.life); bx.fillStyle = p.c || sm; const s = p.s + (p.age > 0.4 && !p.c ? 1 : 0); bx.fillRect(Math.round(p.x - cam), Math.round(p.y), s, s); }
   drawBolts(cam);
@@ -1384,6 +1703,7 @@ function drawMeters(c) { const on = E.hud !== 'off' && B.mode !== 'build'; if (o
   c.fillStyle = 'rgb(13,7,9)'; c.fillRect(bx0 - k, y - k, bw + 2 * k, bh + 2 * k); c.fillStyle = 'rgb(40,24,26)'; c.fillRect(bx0, y, bw, bh);
   const hc = ff > 0.5 ? [[60, 240, 130], [22, 120, 66]] : ff > 0.25 ? [[251, 202, 84], [176, 110, 30]] : [[242, 72, 86], [130, 24, 36]];
   if (ff > f) { c.fillStyle = HP.flash > 0 && Math.floor(HP.flash * 12) % 2 ? 'rgb(255,255,240)' : rgb(hc[0].map(v => v * 0.6 + 100)); c.fillRect(bx0, y, Math.round(bw * ff / k) * k, bh); }
+  if (f > ff) { c.fillStyle = HP.hurt > 0 && Math.floor(HP.hurt * 12) % 2 ? 'rgb(255,255,240)' : 'rgb(242,72,86)'; c.fillRect(bx0, y, Math.round(bw * f / k) * k, bh); }   // v26.6: what he just lost
   const fw = Math.round(bw * Math.min(f, ff) / k) * k; c.fillStyle = rgb(hc[0]); c.fillRect(bx0, y, fw, bh); c.fillStyle = rgb(hc[1]); c.fillRect(bx0, y + bh - k, fw, k); c.fillStyle = 'rgb(255,255,240)'; if (fw > 2 * k) c.fillRect(bx0 + k, y + k, Math.max(0, fw - 3 * k), k);
   c.fillStyle = 'rgb(13,7,9)'; for (let s = 1; s < 10; s++) c.fillRect(bx0 + Math.round(bw * s / 10 / k) * k, y, k, bh);
   pxText(c, String(Math.round(HP.hp)), bx0 + bw + 4 * k, y, HP.flash > 0 ? [255, 255, 240] : [252, 233, 184], k);
@@ -1397,6 +1717,7 @@ const BFX = { sparks: [] };
 function boltBurst(b, n, cols, sp, up) { for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + rnd(-1.3, 1.3) * (up ? 1 : 2.4); BFX.sparks.push({ x: b.x, y: Math.min(b.y, GROUND + 6), vx: Math.cos(a) * rnd(0.3, 1) * sp + b.vx * 0.05, vy: Math.sin(a) * rnd(0.3, 1) * sp, age: 0, life: rnd(0.25, 0.6), c: cols[i % cols.length] }); } }
 function stepBolts(dt) {
   for (const b of S.bolts) { b.age += dt; b.x += b.vx * dt; b.y += b.vy * dt; const life = b.life || 0.9, floor = GROUND + 4 + ((b.x | 0) & 7);
+    if (ckBolt(b, b.x - b.vx * dt, b.y - b.vy * dt)) continue;   // v26.6: shots hit clankers and their orbs
     if (b.y >= floor && b.vy > 0) { b.dead = true; b.y = floor;
       if (b.plasma) { boltBurst(b, 14, [RGB['!'], RGB['?'], RGB.c, [255, 255, 230]], 90, true); spawn(5, b.x); S.gglow = Math.max(S.gglow || 0, 0.04); }
       else if (b.blast) boltBurst(b, 10, [RGB.l, RGB.c, RGB.t], 70, true);
@@ -1645,7 +1966,8 @@ function galHoloDraw(C) { const dt = Math.max(0, Math.min(0.05, GAL.t - (C.lt ||
   HOLO.render(C.holo, C.dx, C.dy, C.img.data); C.c.putImageData(C.img, 0, 0); C.drawn = true; }
 /* ---- v17: the gallery. Every asset on its own card, breathing in place; riders, rigs, on foot, clankers, drones, kyber, slugs ---- */
 const GAL = { open: false, tod: 'day', motion: 'breathe', t: 0, last: 0, cards: [], seed: 1, raf: 0, was: false, vis: new Set() };
-const GMOT = [['breathe', 'Breathe'], ['walk', 'Walk in place'], ['trot', 'Trot or run in place'], ['gallop', 'Gallop or sprint in place']];
+const GMOT = [['breathe', 'Breathe'], ['walk', 'Walk in place'], ['trot', 'Trot or run in place'], ['gallop', 'Gallop or sprint in place'], ['attack', 'Attack (clankers)'], ['hit', 'Hit (clankers)'], ['death', 'Death (clankers)']];   // v26.7: three clanker-only moves
+const GCKMOT = new Set(['attack', 'hit', 'death']), galMot = () => GCKMOT.has(GAL.motion) ? 'breathe' : GAL.motion;   // v26.7: riders and rigs breathe through the clanker-only moves
 const DNAME = { skull: 'Skull drone', scorp: 'Scorpion drone', bomber: 'Bomber', bird: 'Iron hawk', mother: 'Mothership' };
 const COATN = { black: 'black', bay: 'bay', palomino: 'palomino', cyborg: 'cyborg' };
 function galRand() { GAL.seed = (GAL.seed * 16807) % 2147483647; return GAL.seed / 2147483647; }
@@ -1662,15 +1984,15 @@ function galWith(look, fn) { const tod = E.tod, pl = E.place; E.tod = GAL.tod; i
 const galLook = (i, gun) => ({ ...OUTFITS[i % OUTFITS.length][2], gun });
 const WKEYS = Object.keys(WEAPONS), RKEYS = Object.keys(RIGS).filter(k => k !== 'saddle'), CKEYS = Object.keys(COATS);
 function galRider(look, coat, wpn, rig) {
-  const gait = GAL.motion === 'breathe' ? 'walk' : GAL.motion, G = GAITS[gait], n = GAL.motion === 'breathe' ? 1 : G.N;
+  const gait = galMot() === 'breathe' ? 'walk' : galMot(), G = GAITS[gait], n = galMot() === 'breathe' ? 1 : G.N;
   const p = { ...basePose({ gait, coat }), look, wpn, rig: rig || 'saddle', hands: 'gun' };
-  return { n, fps: GAL.motion === 'breathe' ? 1 : G.N * (gait === 'gallop' ? 1.6 : gait === 'trot' ? 1.4 : 0.9), breath: 0.42, frame: i => galWith(look, T => {
+  return { n, fps: galMot() === 'breathe' ? 1 : G.N * (gait === 'gallop' ? 1.6 : gait === 'trot' ? 1.4 : 0.9), breath: 0.42, frame: i => galWith(look, T => {
     const F = frameCanvas(p, i / n, T); if (!rig || rig === 'saddle') return F.cv;
     const cv = document.createElement('canvas'); cv.width = F.cv.width; cv.height = F.cv.height; const c = cv.getContext('2d'); c.drawImage(F.cv, 0, 0);
     for (const [wx, wy, R] of RIGDEF[rig].wheels) c.drawImage(wheelCv(rig, R, (i * 2) % 16, T), wx - R - 2, wy - R - 2); return cv; }) }; }
 const GSTANCE = [null, 0, 70];
 function galFoot(look, wpn, k) {
-  if (GAL.motion !== 'breathe') { const fg = FOOTG[GAL.motion];   // v18: walking, running or sprinting in place, gun holstered
+  if (galMot() !== 'breathe') { const fg = FOOTG[galMot()];   // v18: walking, running or sprinting in place, gun holstered
     return { n: FN, fps: FN / fg.cyc, breath: 0, frame: i => galWith(look, T => { const { rows } = stander({ look, wpn, aim: null, ...footBits(i / FN, fg.run), step: { ph: i / FN, run: fg.run } });
       return galGrid(rows, SG.w, SG.h, T); }) }; }
   return { n: 24, fps: 5, breath: 0.4, frame: i => galWith(look, T => { const j = i % 8, st = Math.floor(i / 8), fl = [0, 0, 1, 1, 0, 0, -1, -1][j], sw = [0, 0.3, 0.6, 0.8, 0.6, 0.3, 0, 0][j];
@@ -1679,11 +2001,26 @@ function galFoot(look, wpn, k) {
 /* v24: the hover board in the gallery: he holds his stance, the board bobs, the thrusters glow */
 function galBoard(look, wpn, k) { return { n: FN, fps: 7, breath: 0, bob: 2, frame: i => galWith(look, T => { const { rows } = boarder({ look, wpn, aim: GSTANCE[(k + 1) % 3], ...footBits(i / FN, 1.2), wind: true }); return galGrid(rows, SG.w, rows.length, T); }),
   over: (c, x, y) => boardGlow(c, x + HB.x, y + HBT, y + HBT + HB.h + 4, GAL.tod === 'night' || GAL.tod === 'dusk') }; }
-function galClank(kind) { const C = CLANKS[kind];
-  return { n: 1, fps: 1, breath: C.breath ? C.breath / C.h : 0, bob: C.fly ? 2 : 0, frame: () => galWith(null, T => { E.place = 'other'; return clankCv(kind, T, false); }),
-    glow: (c, x, y, k, up) => { const pulse = 0.55 + 0.45 * Math.sin(GAL.t * 4 + k), lit = GAL.tod === 'night' || GAL.tod === 'dusk', lift = yy => yy < (C.breath || 0) ? yy - (up ? 1 : 0) : yy;
-      for (const [ex, ey, tone] of C.eyes) { galGlow(c, x + ex, y + lift(ey), 2, CKGLOW[tone], (lit ? 0.5 : 0.3) * pulse); galGlow(c, x + ex, y + lift(ey), 1, [255, 255, 235], 0.35 * pulse); }
-      const [cx2, cy2, tone] = C.core; galGlow(c, x + cx2, y + lift(cy2), lit ? 6 : 4, CKGLOW[tone], (lit ? 0.24 : 0.12) * (0.7 + 0.3 * pulse)); } }; }
+/* v26.7: clankers play their Feral cycles: Breathe is the idle, the gaits are the prowl, and Attack, Hit and Death play once and hold a beat */
+function galClank(kind) { const C = CLANKS[kind], an = GCKMOT.has(GAL.motion) ? GAL.motion : GAL.motion === 'breathe' ? 'idle' : 'walk', F = pupFrames(kind, an), hold = an === 'idle' || an === 'walk' ? 0 : Math.round(F.fps * 0.7), n = F.length + hold, at = i => Math.min(F.length - 1, i);
+  if (an === 'death') return { n: GIBN, fps: 14, breath: 0, bob: 0, frame: i => galWith(null, T => { E.place = 'other'; return galGib(kind, i, T); }) };   // v26.8: the gib, played inside the card
+  return { n, fps: F.fps, breath: 0, bob: C.fly ? 2 : 0, frame: i => galWith(null, T => { E.place = 'other'; return pupCv(kind, an, at(i), T, false); }),
+    glow: (c, x, y, k) => { const fi = at(Math.floor(GAL.t * F.fps + k * 3) % n), G = pupGlow(kind, F[fi], false), pulse = 0.55 + 0.45 * Math.sin(GAL.t * 4 + k), lit = GAL.tod === 'night' || GAL.tod === 'dusk';
+      for (const [ex, ey, tone] of G.eyes) { galGlow(c, x + ex, y + ey, 2, CKGLOW[tone], (lit ? 0.5 : 0.3) * pulse); galGlow(c, x + ex, y + ey, 1, [255, 255, 235], 0.35 * pulse); }
+      const [cx2, cy2, tone] = G.core; if (an !== 'death' || fi < 3) galGlow(c, x + cx2, y + cy2, lit ? 6 : 4, CKGLOW[tone], (lit ? 0.24 : 0.12) * (0.7 + 0.3 * pulse)); } }; }
+/* v26.8: a gib that stays inside the card: a white flash, then the parts fly, spin, bounce off the card edges and settle; the same every loop */
+const GIBN = 34;
+function galGib(kind, i, T) { const B0 = pupBox(kind), GX = 14, GT = 30, B = { ...B0, x0: B0.x0 - GX, y0: B0.y0 - GT, w: B0.w + GX * 2, h: B0.h + GT }, R = pupParts(kind), C = CLANKS[kind], cv = document.createElement('canvas'); cv.width = B.w; cv.height = B.h; const c = cv.getContext('2d');   // room above and to the sides for the pieces
+  if (i < 2) { c.drawImage(whiteOf(pupCv(kind, 'idle', 0, T, false)), GX, GT); return cv; }
+  const gy = PPAD + C.feet - B.y0, [tx, ty] = R.piv.torso; let seed = 7; const rn = (a, b) => { seed = (seed * 16807) % 2147483647; return a + (b - a) * (seed / 2147483647); };
+  for (const nm of R.names) { const [px, py] = R.piv[nm], tor = nm === 'torso', ux = px - tx, uy = py - ty - 10, d = Math.hypot(ux, uy) || 1, sp = tor ? 0 : rn(40, 70);
+    let x = PPAD + px - B.x0, y = PPAD + py - B.y0, vx = tor ? 0 : ux / d * sp + rn(-20, 20), vy = tor ? -30 : nm === 'head' ? -rn(150, 180) : uy / d * sp - rn(70, 110), ang = 0, spin = tor ? 1 : (rn(0, 1) < 0.5 ? -1 : 1) * rn(5, 10), rest = 0;
+    const stOf = a => ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+    for (let t = 0; t < (i - 2) / 14; t += 1 / 60) { if (rest) break; vy += 420 / 60; x += vx / 60; y += vy / 60; ang += spin / 60; const floor = gy - pieceDrop(kind, nm, stOf(ang));
+      if (x < 6 || x > B.w - 6) { vx = -vx * 0.6; x = Math.max(6, Math.min(B.w - 6, x)); }
+      if (y > floor) { y = floor; if (Math.abs(vy) > 60) { vy *= -0.4; vx *= 0.6; spin *= 0.6; } else { rest = 1; ang = Math.round(ang / (Math.PI / 4)) * Math.PI / 4; } } }
+    const st = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8; c.drawImage(pieceCv(kind, nm, st, T, false), Math.round(x - PPAD - px), Math.round(y - PPAD - py)); }
+  return cv; }
 function galDrone(kind) { return { n: 3, fps: 9, bob: 2, breath: 0, frame: i => galWith(null, T => droneCv(kind, i, {}, T, false, false)) }; }
 function galSlug(kind) { return { n: SLUG_N, fps: 5, breath: 0, frame: i => galWith(null, T => slugCv(kind, i, T, false, GAL.tod).cv) }; }
 function galKyber(kind) { const A = KYART[kind]; return { n: 1, fps: 1, bob: 2, breath: 0, pad: 10, frame: () => galWith(null, T => kyCv(kind, T, GAL.tod)),
@@ -1784,7 +2121,7 @@ ICON.save = ['.....##.....', '.....##.....', '.....##.....', '.....##.....', '.#
 const GREC = { scale: 8, bg: 'auto', rec: null, at: null };
 const GBG = [['auto', 'Clear, video on card'], ['clear', 'Clear'], ['card', 'Card colour'], ['green', 'Green screen']];
 const GCARDBG = { day: 'rgb(62,107,128)', sundown: 'rgb(122,74,58)', dusk: 'rgb(58,44,74)', night: 'rgb(18,22,38)' };   // the same colours as .gcard in styles.css
-const GMOTSEC = new Set(['Riders', 'Rigs', 'On foot']);   // the cards that follow the Motion pick; the rest keep their own idle
+const GMOTSEC = new Set(['Riders', 'Rigs', 'On foot', 'Clankers']);   // v26.7: clankers too   // the cards that follow the Motion pick; the rest keep their own idle
 const recSlug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const recMot = d => d.holo ? 'tilt' : GMOTSEC.has(d.sec) ? GAL.motion : 'idle';
 const recName = (d, tag, ext) => ['clankslinger', recSlug(d.title), recMot(d), GAL.tod, tag].filter(Boolean).join('-') + '.' + ext;

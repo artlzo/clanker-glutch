@@ -46,7 +46,8 @@ setTimeout(async () => {
   const sc = q('#g-scale'); sc.value = '4'; sc.dispatchEvent(new w.Event('change'));
   const ci = T.GAL.deck.findIndex(x => x.sec === 'Clankers'), cb = q(`.gsave[data-i="${ci}"]`); dl.length = 0; pick(cb, 'sheet'); await wait(50);
   const cj = dl.find(x => /json$/.test(x.name)); const cm = cj && JSON.parse(await txt(cj.blob)); console.log('clanker', dl.map(x => x.name).join(' '), cm && cm.frames, cm && cm.scale);
-  if (!cm || cm.frames !== 8 || cm.scale !== 4 || !cj.name.endsWith('-idle-' + L + '-sheet.json')) errs.push('clanker sheet');
+  const cf = cm && T.ev(`(() => { const d = GAL.deck[${ci}], k = Object.keys(CLANKS).find(k => CLANKS[k].name === d.title); return pupFrames(k, GCKMOT.has(GAL.motion) ? GAL.motion : GAL.motion === 'breathe' ? 'idle' : 'walk').length; })()`);   // v26.7: clankers follow the Motion pick
+  if (!cm || cm.frames !== cf || cm.scale !== 4 || !cj.name.endsWith('-' + T.GAL.motion + '-' + L + '-sheet.json')) errs.push('clanker sheet');
   // holo card: png + tilt sheet
   const hi = T.GAL.deck.findIndex(x => x.holo), hb = q(`.gsave[data-i="${hi}"]`); dl.length = 0; pick(hb, 'png'); pick(hb, 'sheet'); await wait(50);
   console.log('holo', dl.map(x => x.name).join(' ')); if (dl.length !== 3 || !dl.every(x => /-tilt-/.test(x.name))) errs.push('holo saves');

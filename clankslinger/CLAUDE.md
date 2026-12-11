@@ -36,6 +36,9 @@ The three scripts share one block scope, in this order: sprites, scene, app. Nam
 Search for these section comments:
 - `/* ---- player ---- */`: ride state and controls.
 - `/* ---- v15: clankers.`: enemies on the trail.
+- `/* ---- v26.7: clanker puppets`: Feral cycles cut from each clanker's art. `PUP` (parts: seeds, pivots, parents), `pupParts`, `pupPose`, `pupTimeline` (idle, walk, attack, hit, death), `pupFrames`, `pupBox`, `pupCv`, `pupGlow`, `ckAnim` (which cycle a clanker on the trail is in).
+- `/* ---- v26.8: deaths`: `ckKill` (hit-stop, then the style in `PUPDEATH`: gib, Art's pick; launch and melt kept), `dieGib`, `dieBlast`, `stepDie`, `drawDie`, `drawScorch`, `galGib` (gallery Death).
+- `/* ---- v26.6: shots hit.`: clanker HP (`CKHP`), attacks (`CKATK`), hits (`ckBolt`, `ckKit`, `ckDamage`), deaths into scrap (`ckDie`), orbs and swipes (`FIGHT`, `ckFight`, `drawFight`), the cowboy getting hurt (`hurtRider`).
 - `/* ---- kyber power-ups`: gems on the trail, pickup, `takeKyber`; v26.3 pickup effects (`VFX`, `vfxPickup`, `drawVfx`) follow it.
 - `/* ---- v26: colour grade`: scenery grade.
 - `/* ---- v26.4: holo item cards`: `HOLO` (foil renderer: grating equation, 3 parallax layers, backward perspective), `HOLO_ART` (flavour text), `holoCardArt` (card art), gallery hookup.
@@ -43,6 +46,6 @@ Search for these section comments:
 - `/* ---- v26.5: Save from the gallery`: per-card Save menu (`GREC`, `recArt` renders a card at any time, `recFrame`, `recSheet`, `recVideo`). Sample exports in `exports/v26.5-samples/`.
 
 ## State at hand-over (Dec 10, 2026)
-- Built: v26.5 (gallery Save menu), in `dist/`, not yet published. Last published: v26.4, as the claude.ai artifact "Clankslinger: saddle up". The v26.4 build had sha256 ba3cc145343f859df40be8e54b34468de73531a1a7865f15bc143c923d561f54.
-- Open questions for Art: should clanker hits cost the cowboy HP (right now he takes no damage)? What is "Pixelcore" (he mentioned it; nothing by that name was found)?
+- Built: v26.8 (gib deaths, Art's pick) in `dist/`; v26.7 added Feral clanker animation. v26.6 to v26.8 are not on GitHub yet. v26.5 (gallery Save) is on main in artlzo/clanker-glutch (public), live at https://artlzo.github.io/clanker-glutch/. Last published: v26.4, as the claude.ai artifact "Clankslinger: saddle up". The v26.4 build had sha256 ba3cc145343f859df40be8e54b34468de73531a1a7865f15bc143c923d561f54.
+- Settled: clanker hits cost the cowboy HP (v26.6). Open question for Art: what is "Pixelcore" (he mentioned it; nothing by that name was found)?
 - Checks run in jsdom with a stub canvas, so they catch errors and wiring, not looks. Look at the page in a real browser before calling a visual change done.
