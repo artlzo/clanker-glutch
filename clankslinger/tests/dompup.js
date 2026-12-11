@@ -36,5 +36,10 @@ setTimeout(async () => {
   // the gallery plays the clanker-only moves; riders keep breathing through them
   ev("galOpen(); 'ok'"); await wait(300);
   for (const m of ['attack', 'hit', 'death', 'breathe', 'walk']) { const r = J(`(() => { GAL.motion = '${m}'; galFill(false); galDraw(true); const C = GAL.cards.find(c => GAL.deck[c.i].sec === 'Clankers'); return [GAL.cards.length, C && C.m.n]; })()`); console.log('gallery', m, r); if (!r[0] || !r[1]) errs.push('gallery ' + m); }
+  // v26.9: square cards, one size per section; rear + fire for riders; the board follows the Motion pick
+  const sq = J(`(() => { GAL.motion = 'breathe'; galFill(false); const by = {}; for (const C of GAL.cards) { if (C.holo) continue; const s = GAL.deck[C.i].sec; (by[s] = by[s] || new Set()).add(C.cv.width + 'x' + C.cv.height); } return Object.entries(by).map(([k, v]) => [k, [...v]]); })()`);
+  for (const [sec, sizes] of sq) { const [w0, h0] = sizes[0].split('x'); if (sizes.length !== 1 || w0 !== h0) errs.push('cards in ' + sec + ' should be one square size: ' + sizes.join(' ')); }
+  const rf = J(`(() => { GAL.motion = 'rearfire'; galFill(false); galDraw(true); const C = GAL.cards.find(c => GAL.deck[c.i].sec === 'Riders'); return [C.m.n, S.fire === null, S.rear === null]; })()`); console.log('rear + fire', rf); if (!(rf[0] > 20) || !rf[1] || !rf[2]) errs.push('rear + fire motion (and it should leave the ride alone)');
+  const bd = J(`(() => { GAL.motion = 'gallop'; galFill(false); const C = GAL.cards.find(c => GAL.deck[c.i].sec === 'Hover board'); return C.m.n; })()`); if (!(bd > 1)) errs.push('the board should move with the Motion pick');
   console.log('errors', errs); process.exit(0);
 }, 1500);

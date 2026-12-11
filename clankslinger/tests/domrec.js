@@ -41,7 +41,7 @@ setTimeout(async () => {
   if (!png || !/^clankslinger-[a-z0-9-]+-gallop-[a-z]+\.png$/.test(png.name)) errs.push('frame png name'); if (!sh || !js) errs.push('sheet png + json');
   const C = T.GAL.cards.find(c => c.i === 0);
   if (png && (png.w !== C.cv.width * 8 || png.h !== C.cv.height * 8)) errs.push('png not 8x the card');
-  if (js) { const meta = JSON.parse(await txt(js.blob)); console.log('json', JSON.stringify(meta)); if (sh.w !== meta.frameWidth * meta.frames || sh.h !== meta.frameHeight || meta.frames !== C.m.n || meta.frameWidth !== C.cv.width * 8) errs.push('sheet size vs json'); }
+  if (js) { const meta = JSON.parse(await txt(js.blob)); console.log('json', JSON.stringify(meta)); if (sh.w !== meta.frameWidth * meta.columns || sh.h !== meta.frameHeight * meta.rows || meta.columns * meta.rows < meta.frames ||   /* v26.9: square cards are bigger, so a long sheet wraps into rows */ meta.frames !== C.m.n || meta.frameWidth !== C.cv.width * 8) errs.push('sheet size vs json'); }
   // clanker card at 4x, breathe sheet = 8 frames
   const sc = q('#g-scale'); sc.value = '4'; sc.dispatchEvent(new w.Event('change'));
   const ci = T.GAL.deck.findIndex(x => x.sec === 'Clankers'), cb = q(`.gsave[data-i="${ci}"]`); dl.length = 0; pick(cb, 'sheet'); await wait(50);

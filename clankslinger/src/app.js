@@ -1966,8 +1966,8 @@ function galHoloDraw(C) { const dt = Math.max(0, Math.min(0.05, GAL.t - (C.lt ||
   HOLO.render(C.holo, C.dx, C.dy, C.img.data); C.c.putImageData(C.img, 0, 0); C.drawn = true; }
 /* ---- v17: the gallery. Every asset on its own card, breathing in place; riders, rigs, on foot, clankers, drones, kyber, slugs ---- */
 const GAL = { open: false, tod: 'day', motion: 'breathe', t: 0, last: 0, cards: [], seed: 1, raf: 0, was: false, vis: new Set() };
-const GMOT = [['breathe', 'Breathe'], ['walk', 'Walk in place'], ['trot', 'Trot or run in place'], ['gallop', 'Gallop or sprint in place'], ['attack', 'Attack (clankers)'], ['hit', 'Hit (clankers)'], ['death', 'Death (clankers)']];   // v26.7: three clanker-only moves
-const GCKMOT = new Set(['attack', 'hit', 'death']), galMot = () => GCKMOT.has(GAL.motion) ? 'breathe' : GAL.motion;   // v26.7: riders and rigs breathe through the clanker-only moves
+const GMOT = [['breathe', 'Breathe'], ['walk', 'Walk in place'], ['trot', 'Trot or run in place'], ['gallop', 'Gallop or sprint in place'], ['rearfire', 'Rear up + fire ×3 (riders)'], ['attack', 'Attack (clankers)'], ['hit', 'Hit (clankers)'], ['death', 'Death (clankers)']];   // v26.7: three clanker-only moves
+const GCKMOT = new Set(['attack', 'hit', 'death']), galMot = () => GCKMOT.has(GAL.motion) || GAL.motion === 'rearfire' ? 'breathe' : GAL.motion;   // v26.9: rear + fire is the riders' own   // v26.7: riders and rigs breathe through the clanker-only moves
 const DNAME = { skull: 'Skull drone', scorp: 'Scorpion drone', bomber: 'Bomber', bird: 'Iron hawk', mother: 'Mothership' };
 const COATN = { black: 'black', bay: 'bay', palomino: 'palomino', cyborg: 'cyborg' };
 function galRand() { GAL.seed = (GAL.seed * 16807) % 2147483647; return GAL.seed / 2147483647; }
@@ -1983,7 +1983,16 @@ function galWith(look, fn) { const tod = E.tod, pl = E.place; E.tod = GAL.tod; i
   try { return fn(TOD[GAL.tod]); } finally { E.tod = tod; E.place = pl; if (look) applyLook(LK); } }
 const galLook = (i, gun) => ({ ...OUTFITS[i % OUTFITS.length][2], gun });
 const WKEYS = Object.keys(WEAPONS), RKEYS = Object.keys(RIGS).filter(k => k !== 'saddle'), CKEYS = Object.keys(COATS);
+/* v26.9: rear up and fire three times. The horse rears, he fires three shots at the top of it; guns that fire bullets only. Swung weapons and the lightning rod rear and strike with their own move */
+const GBULLET = new Set(['rev', 'lever', 'shot', 'blast']), GRF = { n: 36, fps: 15, at: 0.3 };
+function galRearFire(look, coat, wpn) { const p0 = { ...basePose({ gait: 'walk', coat }), look, wpn, rig: 'saddle', hands: 'gun' };
+  return { n: GRF.n, fps: GRF.fps, breath: 0, frame: i => galWith(look, T => { const t = i / GRF.fps, sv = [S.fire, S.rear, PS.hands, FIRE[wpn] && FIRE[wpn].shots]; let F;
+    try { PS.hands = 'gun'; S.rear = t < REAR_END ? { t, landed: false } : null; const ft = t - GRF.at; S.fire = ft >= 0 && ft < FIRE[wpn].end ? { t: ft, n: 0, wpn } : null;
+      if (GBULLET.has(wpn)) FIRE[wpn].shots = [0.28, 0.6, 0.92];   // three shots, whatever the gun's own count
+      F = frameCanvas(actPose({ ...p0 }), 0, T); } finally { S.fire = sv[0]; S.rear = sv[1]; PS.hands = sv[2]; if (FIRE[wpn]) FIRE[wpn].shots = sv[3]; }
+    return F.cv; }) }; }
 function galRider(look, coat, wpn, rig) {
+  if (GAL.motion === 'rearfire' && (!rig || rig === 'saddle')) return galRearFire(look, coat, wpn);
   const gait = galMot() === 'breathe' ? 'walk' : galMot(), G = GAITS[gait], n = galMot() === 'breathe' ? 1 : G.N;
   const p = { ...basePose({ gait, coat }), look, wpn, rig: rig || 'saddle', hands: 'gun' };
   return { n, fps: galMot() === 'breathe' ? 1 : G.N * (gait === 'gallop' ? 1.6 : gait === 'trot' ? 1.4 : 0.9), breath: 0.42, frame: i => galWith(look, T => {
@@ -1999,7 +2008,8 @@ function galFoot(look, wpn, k) {
     const aim = wpn === 'whip' || wpn === 'nade' ? null : GSTANCE[(st + k) % 3], { rows } = stander({ look, wpn, aim, fl, sw });
     return galGrid(rows, SG.w, SG.h, T); }) }; }
 /* v24: the hover board in the gallery: he holds his stance, the board bobs, the thrusters glow */
-function galBoard(look, wpn, k) { return { n: FN, fps: 7, breath: 0, bob: 2, frame: i => galWith(look, T => { const { rows } = boarder({ look, wpn, aim: GSTANCE[(k + 1) % 3], ...footBits(i / FN, 1.2), wind: true }); return galGrid(rows, SG.w, rows.length, T); }),
+function galBoard(look, wpn, k) { const g = BOARDG[galMot()], fg = g || { lean: 0, tr: 0, crouch: 0, cyc: 1.1 };   // v26.9: gun held low, not up; Walk, Trot and Gallop are cruise, glide and boost (he leans and crouches as in the ride)
+  return { n: FN, fps: FN / (fg.cyc * 1.4), breath: 0, bob: 2, frame: i => galWith(look, T => { const { rows } = boarder({ look, wpn, aim: null, ...footBits(i / FN, 1.2), wind: !!g, lean: fg.lean, tr: fg.tr, crouch: fg.crouch }); return galGrid(rows, SG.w, rows.length, T); }),
   over: (c, x, y) => boardGlow(c, x + HB.x, y + HBT, y + HBT + HB.h + 4, GAL.tod === 'night' || GAL.tod === 'dusk') }; }
 /* v26.7: clankers play their Feral cycles: Breathe is the idle, the gaits are the prowl, and Attack, Hit and Death play once and hold a beat */
 function galClank(kind) { const C = CLANKS[kind], an = GCKMOT.has(GAL.motion) ? GAL.motion : GAL.motion === 'breathe' ? 'idle' : 'walk', F = pupFrames(kind, an), hold = an === 'idle' || an === 'walk' ? 0 : Math.round(F.fps * 0.7), n = F.length + hold, at = i => Math.min(F.length - 1, i);
@@ -2054,13 +2064,14 @@ function galDeal() {
   return S0; }
 /* the overlay: a header with the light, the motion, a shuffle and a close; sections of cards below */
 function galBuild() {
-  let g = $('gallery'); if (!g) { document.body.insertAdjacentHTML('beforeend', `<div id="gallery" role="dialog" aria-modal="true" aria-label="Gallery of every asset" hidden><div class="ghead"><b class="px gtitle">${icon('grid')}Gallery</b>
-    <label class="gf"><span>Light</span><select id="g-tod">${Object.keys(TOD).map(k => `<option value="${k}">${TOD[k].name}</option>`).join('')}</select></label>
+  let g = $('gallery'); if (!g) { document.body.insertAdjacentHTML('beforeend', `<div id="gallery" role="dialog" aria-modal="true" aria-label="Gallery of every asset" hidden><div class="ghead"><div class="gtop"><b class="px gtitle">${icon('grid')}Gallery</b><button type="button" class="gbtn" id="g-close" aria-label="Close the gallery">${icon('cross')}<span>Close</span></button></div><div class="gbar">
+    <fieldset class="ggrp"><legend>View</legend><label class="gf"><span>Light</span><select id="g-tod">${Object.keys(TOD).map(k => `<option value="${k}">${TOD[k].name}</option>`).join('')}</select></label>
     <label class="gf"><span>Motion</span><select id="g-mot">${GMOT.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
-    <label class="gf"><span>Jump to</span><select id="g-sec"></select></label>
-    <label class="gf"><span>Save size</span><select id="g-scale">${[4, 8, 12, 16].map(n => `<option value="${n}"${n === GREC.scale ? ' selected' : ''}>${n}×</option>`).join('')}</select></label>
+</fieldset>
+    <fieldset class="ggrp"><legend>Find</legend><label class="gf"><span>Jump to</span><select id="g-sec"></select></label><button type="button" class="gbtn go" id="g-shuf">${icon('dice')}<span>Shuffle</span></button></fieldset>
+    <fieldset class="ggrp"><legend>Save</legend><label class="gf"><span>Save size</span><select id="g-scale">${[4, 8, 12, 16].map(n => `<option value="${n}"${n === GREC.scale ? ' selected' : ''}>${n}×</option>`).join('')}</select></label>
     <label class="gf"><span>Backdrop</span><select id="g-bg">${GBG.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
-    <span class="gbtns"><button type="button" class="gbtn go" id="g-shuf">${icon('dice')}<span>Shuffle</span></button><button type="button" class="gbtn" id="g-close" aria-label="Close the gallery">${icon('cross')}<span>Close</span></button></span></div><div id="g-body" class="gbody"></div>${recMenuHtml()}</div>`);
+</fieldset></div></div><div id="g-body" class="gbody"></div>${recMenuHtml()}</div>`);
     g = $('gallery'); if (!g) return null;
     $('g-tod').onchange = e => { GAL.tod = e.target.value; g.dataset.tod = GAL.tod; galFill(false); }; $('g-mot').onchange = e => { GAL.motion = e.target.value; galFill(false); };
     $('g-shuf').onclick = () => galFill(true); $('g-close').onclick = galClose;
@@ -2073,22 +2084,34 @@ function galFill(deal) {
   recShut(); const narrow = (window.innerWidth || 1000) < 560; GAL.cards = []; GAL.vis.clear(); if (galIO) galIO.disconnect();
   let html = '', sec = '', ns = 0; const secs = [], count = {}; for (const d of GAL.deck) count[d.sec] = (count[d.sec] || 0) + 1;
   GAL.deck.forEach((d, i) => { if (d.sec !== sec) { if (sec) html += '</div></section>'; sec = d.sec; secs.push(sec); html += `<section><h3 class="px" id="gs${ns++}">${sec}<small>${count[sec]}</small></h3><div class="ggrid">`; }
-    html += `<figure class="gcard"><canvas id="gc${i}" width="1" height="1"></canvas><figcaption><b>${d.title}</b><span>${d.sub}</span></figcaption><button type="button" class="gsave" data-i="${i}" aria-haspopup="menu" aria-label="Save ${d.title}">${icon('save')}<span>Save</span></button></figure>`; });   // v26.5: Save button
+    html += `<figure class="gcard${d.holo ? ' holo' : ''}"><canvas id="gc${i}" width="1" height="1"></canvas><figcaption><b>${d.title}</b><span>${d.sub}</span></figcaption><button type="button" class="gsave" data-i="${i}" aria-haspopup="menu" aria-label="Save ${d.title}" title="Save">${icon('save')}</button></figure>`; });   // v26.5: Save button; v26.9: square tile, Save in its corner
   body.innerHTML = html + '</div></section>'; if ($('g-sec')) $('g-sec').innerHTML = secs.map((n, j) => `<option value="${j}">${n}</option>`).join('');
   GAL.deck.forEach((d, i) => { if (d.holo) { const cv = $('gc' + i); if (!cv) return; const H = holoCard(d.holo, d.no); cv.width = H.ow; cv.height = H.oh; if (cv.style) cv.style.width = H.ow * 2 + 'px';   // v26.4
       const c = cv.getContext('2d'), C = { i, cv, c, holo: H, img: c.createImageData(H.ow, H.oh), dx: 0, dy: 0, tx: 0, ty: 0, drawn: false }; galHoloHook(C); GAL.cards.push(C); return; }
-    const m = d.mk(), f0 = m.frame(0), pad = m.pad || 2, cv = $('gc' + i); if (!cv) return;
-    const w = f0.width + pad * 2, h = f0.height + pad * 2 + (m.bob || 0) * 2 + 2, k = m.auto ? (w > (narrow ? 150 : 200) ? 1 : 2) : narrow ? Math.max(1, d.k - (d.k > 2 ? 1 : 0)) : d.k;
-    cv.width = w; cv.height = h; if (cv.style) cv.style.width = w * k + 'px';
-    GAL.cards.push({ i, m, cv, c: cv.getContext('2d'), f: [f0], pad, ph: i * 1.7 }); });
+    const m = d.mk(), f0 = m.frame(0), cv = $('gc' + i); if (!cv) return;
+    GAL.cards.push({ i, m, cv, c: cv.getContext('2d'), f: [f0], ph: i * 1.7, sec: d.sec, bb: galBB(f0) }); });
+  galSquare(narrow);
   if (typeof IntersectionObserver !== 'undefined') { galIO = new IntersectionObserver(es => { for (const e of es) { const n = +e.target.id.slice(2); if (e.isIntersecting) GAL.vis.add(n); else GAL.vis.delete(n); } }, { root: body });
     for (const C of GAL.cards) galIO.observe(C.cv); } else for (const C of GAL.cards) GAL.vis.add(C.i);
   galDraw(true); }
-function galCard(C) { if (C.holo) return galHoloDraw(C); const { m, c, cv, pad } = C, k = C.ph, n = m.n, fi = n > 1 ? Math.floor(GAL.t * m.fps + k * 3) % n : 0;
+/* v26.9: square cards. Every card in a section shares one square size and one zoom, so things keep their scale; the art is centred on its own pixels and stands on a line low in the square, with the title under it */
+function galBB(cv) { let x0 = cv.width, x1 = -1, y0 = cv.height, y1 = -1;
+  try { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } catch (e) {}
+  return x1 < 0 ? { x0: 0, w: cv.width, y0: 0, foot: cv.height } : { x0, w: x1 - x0 + 1, y0, foot: y1 + 1 }; }
+const GFLOOR = 0.7;   // the line they stand on, as a share of the square; the title sits below it
+function galSquare(narrow) { const by = {}; for (const C of GAL.cards) if (!C.holo) (by[C.sec] = by[C.sec] || []).push(C);
+  for (const sec in by) { const L = by[sec]; let S = 0;
+    const head = GAL.motion === 'rearfire' && sec === 'Riders' ? 1.45 : 1.12;   // room above for a rear, a lunge or flying pieces
+    for (const C of L) { const b = C.bb, bob = C.m.bob || 0; S = Math.max(S, b.w + 12, Math.ceil(((b.foot - b.y0) * head + bob * 2 + 4) / GFLOOR)); }
+    S += S & 1; let k = Math.max(1, Math.round((narrow ? 170 : 230) / S)); if (k > 1 && S * k > (narrow ? 300 : 330)) k--; const gy = Math.round(S * GFLOOR);
+    for (const C of L) { C.cv.width = S; C.cv.height = S; C.gy = gy; C.ox = Math.round((S - C.bb.w) / 2) - C.bb.x0; if (C.cv.style) C.cv.style.width = S * k + 'px';
+      const fig = C.cv.parentNode; if (fig && fig.style) fig.style.width = S * k + 'px'; }
+    const grid = L[0].cv.parentNode && L[0].cv.parentNode.parentNode; if (grid && grid.style) grid.style.setProperty('--tile', S * k + 'px'); } }
+function galCard(C) { if (C.holo) return galHoloDraw(C); const { m, c, cv } = C, k = C.ph, n = m.n, fi = n > 1 ? Math.floor(GAL.t * m.fps + k * 3) % n : 0;
   let F = C.f[fi]; if (!F) F = C.f[fi] = m.frame(fi);
   c.clearRect(0, 0, cv.width, cv.height);
-  const bob = m.bob ? Math.round(Math.sin(GAL.t * 2.2 + k) * m.bob) : 0, x = pad, y = cv.height - pad - F.height - (m.bob || 0) + bob;
-  c.globalAlpha = 0.3; c.fillStyle = 'rgb(6,3,4)'; const sw = Math.round(F.width * 0.3); c.fillRect(Math.round(cv.width / 2) - sw, cv.height - pad - 1, sw * 2, 1); c.globalAlpha = 1;   // shadow
+  const bob = m.bob ? Math.round(Math.sin(GAL.t * 2.2 + k) * m.bob) : 0, x = C.ox, y = C.gy - C.bb.foot - (m.bob || 0) + bob;   // v26.9: centred on the art, feet on the line
+  c.globalAlpha = 0.3; c.fillStyle = 'rgb(6,3,4)'; const sw = Math.round(C.bb.w * 0.3); c.fillRect(Math.round(cv.width / 2) - sw, C.gy, sw * 2, 1); c.globalAlpha = 1;   // shadow
   const by = m.breath ? Math.round(F.height * m.breath) : 0, up = by && Math.sin(GAL.t * 2.4 + k) > 0.15 ? 1 : 0;   // breath: everything above the line lifts a pixel
   if (m.glow) m.glow(c, x, y, k, up);   // v22.1: eyes lift with the body
   if (up) { c.drawImage(F, 0, 0, F.width, by, x, y - 1, F.width, by); c.drawImage(F, 0, by, F.width, 1, x, y + by - 1, F.width, 1); c.drawImage(F, 0, by, F.width, F.height - by, x, y + by, F.width, F.height - by); }   // v22.1: the waist row stretches to fill the gap, so no line cuts across
@@ -2122,7 +2145,7 @@ ICON.save = ['.....##.....', '.....##.....', '.....##.....', '.....##.....', '.#
 const GREC = { scale: 8, bg: 'auto', rec: null, at: null };
 const GBG = [['auto', 'Clear, video on card'], ['clear', 'Clear'], ['card', 'Card colour'], ['green', 'Green screen']];
 const GCARDBG = { day: 'rgb(62,107,128)', sundown: 'rgb(122,74,58)', dusk: 'rgb(58,44,74)', night: 'rgb(18,22,38)' };   // the same colours as .gcard in styles.css
-const GMOTSEC = new Set(['Riders', 'Rigs', 'On foot', 'Clankers']);   // v26.7: clankers too   // the cards that follow the Motion pick; the rest keep their own idle
+const GMOTSEC = new Set(['Riders', 'Rigs', 'Hover board', 'On foot', 'Clankers']);   // v26.9: the board too   // v26.7: clankers too   // the cards that follow the Motion pick; the rest keep their own idle
 const recSlug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const recMot = d => d.holo ? 'tilt' : GMOTSEC.has(d.sec) ? GAL.motion : 'idle';
 const recName = (d, tag, ext) => ['clankslinger', recSlug(d.title), recMot(d), GAL.tod, tag].filter(Boolean).join('-') + '.' + ext;
