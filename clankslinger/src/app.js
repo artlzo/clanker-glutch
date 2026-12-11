@@ -628,18 +628,42 @@ function pupPose(kind, pose) { const R = pupParts(kind), A = CLANKART[kind], w =
     for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = X + ex, yy = Y + ey; if (xx < 0 || yy < 0 || xx >= W2 || yy >= H2) continue; const n = out[yy * W2 + xx]; if (n > 0 && A.fl[n] !== 'g' && A.fl[n] !== 'p' && A.fl[n] !== 'o') { out[o] = 0; break; } } }
   const C = CLANKS[kind]; return { ix: out, w: W2, h: H2, eyes: C.eyes.map(([x, y, tone]) => [...pupPoint(kind, E, x, y), tone]), core: [...pupPoint(kind, E, C.core[0], C.core[1]), C.core[2]] }; }
 /* the Feral cycles. Angles in degrees, clockwise on screen; a leg or arm hanging down swings forward with a negative angle */
+let PUPWALK = 'stomp';   // v26.9.1: Art's pick from walk-3-styles: stomp (4 frames, slow and heavy, whole-pixel shifts, no turning, the body thuds on each step). creep, march, lurch and turn are kept as alternates
 function pupTimeline(kind, anim) { const R = pupParts(kind), B = R.body, hv = R.heavy ? 1 : 0, F = [], W8 = R.weapon, hold = (p, n) => { for (let i = 0; i < n; i++) F.push(p); };
   const plant = (leg, a, lift, bob) => { const L = R.len[leg] || 10; return { a, sy: (1 - lift) * (L + bob) / L, dy: -bob }; };
   const legAng = (u, sw) => u < 0.5 ? -sw + 2 * sw * (u / 0.5) : sw - 2 * sw * ((u - 0.5) / 0.5), legLift = (u, l) => u >= 0.5 ? l * Math.sin(Math.PI * (u - 0.5) / 0.5) : 0;
   let fps = 12, strike = -1;
-  if (anim === 'walk') {
-    if (B === 'quad') { const N = 6; fps = 14; for (let i = 0; i < N; i++) { const f = i / N, fl = (i - 1 + N) / N, bob = Math.round(2 * (0.5 + 0.5 * Math.cos(4 * Math.PI * f))), hb = Math.round(2 * (0.5 + 0.5 * Math.cos(4 * Math.PI * fl))), p = {};
-      for (const [leg, ph] of R.pairs) { const u = (f + ph) % 1; p[leg] = plant(leg, legAng(u, 22), legLift(u, 0.2), bob); }
-      F.push({ ...p, torso: { dy: -bob, sy: 1 - 0.06 * (1 - bob / 2) }, head: { dy: bob - hb, a: 4 * Math.sin(TAU * f * 2) }, jaw: { a: i % 2 ? 6 : 2 }, tail: { a: 18 * Math.sin(TAU * fl * 2) } }); } }
-    if (B === 'biped') { const N = 8, sw = hv ? 16 : 22; fps = hv ? 9 : 12; for (let i = 0; i < N; i++) { const f = i / N, bob = Math.round((hv ? 3 : 2) * (0.5 - 0.5 * Math.cos(4 * Math.PI * f))), uB = f, uF = (f + 0.5) % 1;
-      const p = { legB: plant('legB', legAng(uB, sw), legLift(uB, 0.2), bob), legF: plant('legF', legAng(uF, sw), legLift(uF, 0.2), bob), torso: { dy: -bob, a: hv ? 3 : 5, sy: bob ? 1 : 0.95, sx: bob ? 1 : 1.03 },
-        head: { a: -(hv ? 3 : 5) + 5 * Math.sin(4 * Math.PI * (f - 1 / N)) }, armB: { a: legAng(uF, sw) * (W8 === 'armB' ? 0.35 : 0.9) }, armF: { a: legAng(uB, sw) * (W8 === 'armF' && R.ranged ? 0.6 : 0.9) }, cape: { a: 14 + 10 * Math.sin(4 * Math.PI * f - 1), sx: 1 + 0.06 * Math.sin(4 * Math.PI * f) } };
-      F.push(p); } }
+  /* v26.9.1: a heavy, grounded walk. A planted foot stays put (the leg stretches by 1/cos of its angle, so it neither sinks nor lifts as it sweeps back); feet spend most of the cycle on the ground; the hound steps in walk order (left hind, left fore, right hind, right fore); bipeds swing the opposite arm; the body dips and squashes a little on each plant */
+  const duty = (u, d, sw) => u < d ? -sw + 2 * sw * (u / d) : sw - 2 * sw * ((u - d) / (1 - d)), dlift = (u, d, l) => u < d ? 0 : l * Math.sin(Math.PI * (u - d) / (1 - d));
+  const step = (leg, a, lift, bob) => { const L = R.len[leg] || 10; return { a, sy: (1 - lift) * (L + bob) / (L * Math.cos(a * Math.PI / 180)) }; };
+  /* v26.9.1: walk styles that move parts whole, without turning them, so the pixels stay crisp. PUPWALK picks one: stomp, march or lurch ('turn' is the leg-swing walk) */
+  if (anim === 'walk' && PUPWALK === 'creep' && B !== 'float') anim = 'idle';   // v26.9.1: the creep is the idle breath; the ride slides them along
+  if (anim === 'walk' && PUPWALK !== 'turn' && B !== 'float') { const st = PUPWALK, legs = B === 'quad' ? ['legHF', 'legFF', 'legHN', 'legFN'] : ['legB', 'legF'];
+    const N = st === 'stomp' ? 4 : st === 'march' ? 6 : 8; fps = st === 'stomp' ? 5 : st === 'march' ? 9 : 7;
+    const phase = B === 'quad' ? [0, 0.25, 0.5, 0.75] : [0, 0.5], up = st === 'stomp' ? (B === 'quad' ? 2 : 3) : st === 'march' ? (B === 'quad' ? 3 : 4) : 3, fw = st === 'march' ? 3 : 2;
+    for (let i = 0; i < N; i++) { const f = i / N, p = {}; let air = 0;
+      legs.forEach((leg, k) => { const u = (f + phase[k]) % 1, sw = B === 'quad' ? 0.25 : 0.5, lifted = u < sw, q = lifted ? Math.sin(Math.PI * u / sw) : 0;
+        let dx = lifted ? Math.round(-fw + 2 * fw * (u / sw)) : Math.round(fw - 2 * fw * ((u - sw) / (1 - sw))), dy = -Math.round(up * q);
+        if (st === 'lurch' && k === 0 && B !== 'quad') { dy = 0; dx = Math.round(-fw * 1.5 * Math.sin(Math.PI * u)); }   // the bad leg drags, never lifts
+        if (lifted && q > 0.6) air++; p[leg] = { dx, dy }; });
+      const bob = st === 'stomp' ? (air ? 1 : 0) : st === 'march' ? (air ? 2 : 0) : (i % 4 === 1 ? 2 : i % 4 === 2 ? 1 : 0), land = !air;
+      p.torso = { dy: -bob, dx: st === 'lurch' ? Math.round(Math.sin(TAU * f)) : 0, sy: land && st !== 'lurch' ? 0.97 : 1, sx: land && st !== 'lurch' ? 1.02 : 1 };
+      p.head = { dy: land ? 1 : 0 }; p.jaw = { a: i % 2 ? 4 : 0 }; p.tail = { dy: bob ? 0 : 1, dx: i % 2 ? 1 : 0 };
+      const arm = Math.round((st === 'march' ? 2 : 1) * Math.sin(TAU * f)); p.armB = { dx: -arm, dy: Math.abs(arm) > 1 ? -1 : 0 }; p.armF = { dx: arm, dy: Math.abs(arm) > 1 ? -1 : 0 };
+      p.cape = { dx: bob ? 0 : -1 }; F.push(p); } }
+  else if (anim === 'walk') {
+    if (B === 'quad') { const N = 8, sw = 14, d = 0.72, ph = { legHF: 0, legFF: 0.25, legHN: 0.5, legFN: 0.75 }; fps = 10;
+      for (let i = 0; i < N; i++) { const f = i / N, bob = i % 2 ? 1 : 0, p = {};
+        for (const leg in ph) { const u = (f + ph[leg]) % 1; p[leg] = step(leg, duty(u, d, sw), dlift(u, d, 0.16), bob); }
+        F.push({ ...p, torso: { dy: -bob, sy: bob ? 1 : 0.97, sx: bob ? 1 : 1.02 }, head: { dy: bob ? 0 : 1, a: 3 * Math.sin(TAU * f * 2) }, jaw: { a: i % 4 ? 2 : 6 }, tail: { a: 8 * Math.sin(TAU * f - 1) } }); } }
+    if (B === 'biped') { const N = 8, sw = hv ? 11 : 15, d = 0.62, amp = hv ? 2 : 1; fps = hv ? 8 : 10;
+      for (let i = 0; i < N; i++) { const f = i / N, bob = Math.round(amp * (0.5 - 0.5 * Math.cos(4 * Math.PI * f))), uB = f, uF = (f + 0.5) % 1, plantF = bob === 0;
+        const aB = duty(uB, d, sw), aF = duty(uF, d, sw);
+        F.push({ legB: step('legB', aB, dlift(uB, d, 0.16), bob), legF: step('legF', aF, dlift(uF, d, 0.16), bob),
+          torso: { dy: -bob, a: hv ? 3 : 4, sy: plantF ? 0.96 : 1, sx: plantF ? 1.03 : 1 },
+          head: { dy: plantF ? 1 : 0, a: -(hv ? 2 : 3) + 2 * Math.sin(4 * Math.PI * (f - 1 / N)) },
+          armB: { a: aF * (W8 === 'armB' ? 0.3 : 0.6) }, armF: { a: aB * (W8 === 'armF' && R.ranged ? 0.4 : 0.6) },
+          cape: { a: 10 + 6 * Math.sin(4 * Math.PI * f - 1), sx: 1 + 0.04 * Math.sin(4 * Math.PI * f) } }); } }
     if (B === 'float') { const N = 8; fps = 9; for (let i = 0; i < N; i++) { const f = i / N; F.push({ torso: { dy: Math.round(3 * Math.sin(TAU * f)), a: 4 * Math.sin(TAU * f - 0.5) }, head: { a: 5 * Math.sin(TAU * f - 1.2) }, armB: { a: 8 + 14 * Math.sin(TAU * f - 1.4) }, armF: { a: -14 * Math.sin(TAU * f - 1.6) }, chain1: { a: 18 * Math.sin(TAU * f - 1.9) }, chain2: { a: 16 * Math.sin(TAU * f - 2.8) } }); } } }
   if (anim === 'idle') { const N = hv ? 8 : 6; fps = hv ? 7 : 9;
     for (let i = 0; i < N; i++) { const f = i / N, br = Math.sin(TAU * f) > 0 ? 1 : 0, p = {};
@@ -2013,7 +2037,7 @@ function galBoard(look, wpn, k) { const g = BOARDG[galMot()], fg = g || { lean: 
   over: (c, x, y) => boardGlow(c, x + HB.x, y + HBT, y + HBT + HB.h + 4, GAL.tod === 'night' || GAL.tod === 'dusk') }; }
 /* v26.7: clankers play their Feral cycles: Breathe is the idle, the gaits are the prowl, and Attack, Hit and Death play once and hold a beat */
 function galClank(kind) { const C = CLANKS[kind], an = GCKMOT.has(GAL.motion) ? GAL.motion : GAL.motion === 'breathe' ? 'idle' : 'walk', F = pupFrames(kind, an), hold = an === 'idle' || an === 'walk' ? 0 : Math.round(F.fps * 0.7), n = F.length + hold, at = i => Math.min(F.length - 1, i);
-  if (an === 'death') return { n: GIBN, fps: 14, breath: 0, bob: 0, frame: i => galWith(null, T => { E.place = 'other'; return galGib(kind, i, T); }) };   // v26.8: the gib, played inside the card
+  if (an === 'death') return { n: GIBN, fps: 14, breath: 0, bob: 0, fixed: true, frame: i => galWith(null, T => { E.place = 'other'; return galGib(kind, i, T); }) };   // v26.8: the gib, played inside the card
   return { n, fps: F.fps, breath: 0, bob: C.fly ? 2 : 0, frame: i => galWith(null, T => { E.place = 'other'; return pupCv(kind, an, at(i), T, false); }),
     glow: (c, x, y, k) => { const fi = at(Math.floor(GAL.t * F.fps + k * 3) % n), G = pupGlow(kind, F[fi], false), pulse = 0.55 + 0.45 * Math.sin(GAL.t * 4 + k), lit = GAL.tod === 'night' || GAL.tod === 'dusk';
       for (const [ex, ey, tone] of G.eyes) { galGlow(c, x + ex, y + ey, 2, CKGLOW[tone], (lit ? 0.5 : 0.3) * pulse); galGlow(c, x + ex, y + ey, 1, [255, 255, 235], 0.35 * pulse); }
@@ -2110,7 +2134,9 @@ function galSquare(narrow) { const by = {}; for (const C of GAL.cards) if (!C.ho
 function galCard(C) { if (C.holo) return galHoloDraw(C); const { m, c, cv } = C, k = C.ph, n = m.n, fi = n > 1 ? Math.floor(GAL.t * m.fps + k * 3) % n : 0;
   let F = C.f[fi]; if (!F) F = C.f[fi] = m.frame(fi);
   c.clearRect(0, 0, cv.width, cv.height);
-  const bob = m.bob ? Math.round(Math.sin(GAL.t * 2.2 + k) * m.bob) : 0, x = C.ox, y = C.gy - C.bb.foot - (m.bob || 0) + bob;   // v26.9: centred on the art, feet on the line
+  /* v26.9.1: plant every frame. A walk or gallop frame whose lowest pixel sits higher than frame 0's used to hang above the line; now each frame's own lowest pixel stands on it. Things that fly (bob) keep their hover */
+  const ft = C.ft || (C.ft = []), foot = m.bob || m.fixed ? C.bb.foot : ft[fi] != null ? ft[fi] : (ft[fi] = galBB(F).foot);
+  const bob = m.bob ? Math.round(Math.sin(GAL.t * 2.2 + k) * m.bob) : 0, x = C.ox, y = C.gy - foot - (m.bob || 0) + bob;   // v26.9: centred on the art, feet on the line
   c.globalAlpha = 0.3; c.fillStyle = 'rgb(6,3,4)'; const sw = Math.round(C.bb.w * 0.3); c.fillRect(Math.round(cv.width / 2) - sw, C.gy, sw * 2, 1); c.globalAlpha = 1;   // shadow
   const by = m.breath ? Math.round(F.height * m.breath) : 0, up = by && Math.sin(GAL.t * 2.4 + k) > 0.15 ? 1 : 0;   // breath: everything above the line lifts a pixel
   if (m.glow) m.glow(c, x, y, k, up);   // v22.1: eyes lift with the body
