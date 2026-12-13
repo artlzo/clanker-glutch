@@ -127,9 +127,10 @@ function fire() { if (!S.fire) S.fire = { t: 0, n: 0, wpn: RD.wpn }; if (!S.play
 const JUMP = { horse: [0.82, 30], foot: [0.62, 22] };
 const hoverLift = () => onBoard() ? 8 + Math.round(Math.sin(S.clock * 3.1) * 1.2) : 0;   // v24: the board floats a hand's width off the ground and bobs
 const jumpLift = () => { const j = S.jump; if (!j) return 0; const u = Math.min(1, j.t / j.T); return Math.round(j.H * 4 * u * (1 - u)); };
-function jump() { if (isRig() || B.mode === 'build' || S.rear || S.jump) return; const [T, H] = JUMP[onFoot() ? 'foot' : 'horse']; S.jump = { t: 0, T, H }; spawn(onFoot() ? 3 : 5, S.x + (onFoot() ? 26 : HO + 18)); if (!S.playing) { S.playing = true; syncPlay(); } }
+function jump() { if (isRig() || B.mode === 'build' || S.rear || S.jump) return; const [T, H] = JUMP[onFoot() ? 'foot' : 'horse']; S.jump = { t: 0, T, H }; sfx('jump'); spawn(onFoot() ? 3 : 5, S.x + (onFoot() ? 26 : HO + 18)); if (!S.playing) { S.playing = true; syncPlay(); } }
 function toggleBoard() { if (B.mode === 'build') return; setRide('mount', onBoard() ? 'foot' : 'board'); toast(onBoard() ? 'Hover board' : 'On foot'); }   // v24
-function rearUp() { if (isRig() || onFoot() || S.jump) return; if (!S.rear) S.rear = { t: 0, landed: false }; if (!S.playing) { S.playing = true; syncPlay(); } }
+function rearUp() { if (isRig() || onFoot() || S.jump) return; if (!S.rear) { S.rear = { t: 0, landed: false }; sfx('rear'); }   // v26.11: sound
+  if (!S.playing) { S.playing = true; syncPlay(); } }
 
 
 /* ---- the whip's lash and the grenades: live physics shared by Ride (world x) and the Builder (buffer x) ---- */
@@ -173,7 +174,7 @@ function kitStep(K, dt, anchor, ground, onBoom) {
   lashStep(K, anchor, dt, ground);
   for (const s of K.slashes) { s.age += dt; s.x += s.vx * dt; } K.slashes = K.slashes.filter(s => s.age < s.life);
   for (const z of K.zaps) { z.age += dt; z.x += z.vx * dt; z.ex += z.vx * dt; } K.zaps = K.zaps.filter(z => z.age < z.life);
-  for (const d of K.due) { d.t -= dt; if (d.t <= 0 && d.crack && K.lash) { const L = K.lash, x = L.x[LASH_N - 1], y = L.y[LASH_N - 1]; K.pops.push({ x, y, age: 0 });
+  for (const d of K.due) { d.t -= dt; if (d.t <= 0 && d.crack && K.lash) { const L = K.lash, x = L.x[LASH_N - 1], y = L.y[LASH_N - 1]; K.pops.push({ x, y, age: 0 }); sfx('whip_crack');   // v26.11
       for (let k = 0; k < 6; k++) K.sparks.push({ x, y, vx: rnd(-50, 50), vy: rnd(-50, 30), age: 0, life: rnd(0.15, 0.3), c: k < 3 ? RGB.w : RGB.y }); } }
   K.due = K.due.filter(d => d.t > 0);
   for (const p of K.pops) p.age += dt; K.pops = K.pops.filter(p => p.age < 0.35);
@@ -181,7 +182,7 @@ function kitStep(K, dt, anchor, ground, onBoom) {
     if (n.y > ground - 1 && n.shell) { n.y = ground - 1; n.t = n.fuse; }
     else if (n.y > ground - 1) { n.y = ground - 1; if (n.vy > 50) { n.vy *= -0.38; n.vx *= 0.6; } else { n.vy = 0; n.vx *= Math.pow(0.04, dt); } }
     if (Math.random() < dt * (n.shell ? 70 : 40)) K.sparks.push({ x: n.x - (n.shell ? n.vx * 0.01 : 0), y: n.y - (n.shell ? 0 : 2), vx: rnd(-20, 20), vy: rnd(-30, -5), age: 0, life: rnd(0.1, 0.25), c: Math.random() < 0.5 ? RGB.y : RGB.o });
-    if (n.t >= n.fuse) { n.done = true; const e = { wx: n.x, y: ground + 1, p: 1, s: n.shell ? 12 : 15, age: 0, seed: Math.random() * 99, boom: true }; K.booms.push(e); K.flash = 0.3; onBoom(e); } }
+    if (n.t >= n.fuse) { n.done = true; const e = { wx: n.x, y: ground + 1, p: 1, s: n.shell ? 12 : 15, age: 0, seed: Math.random() * 99, boom: true }; K.booms.push(e); K.flash = 0.3; sfx(n.shell ? 'boom_shell' : 'boom_nade', { x: n.x }); onBoom(e); } }   // v26.11: sound
   K.nades = K.nades.filter(n => !n.done);
   for (const e of K.booms) e.age += dt; K.booms = K.booms.filter(e => e.age < 2.6);
   for (const p of K.sparks) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 120 * dt; } K.sparks = K.sparks.filter(p => p.age < p.life);
@@ -256,7 +257,7 @@ const runVx = () => gaitOf(S.v.gait).speed * gaitSpeed() * (S.wait > 0 ? 0 : 1);
 function swingRide(w) { const p = actPose(basePose(S.v)), th = (p.aim || 0) * Math.PI / 180, dir = [Math.cos(th), -Math.sin(th)];
   if (w === 'whip') lashCrack(S.kit, dir, runVx()); else if (w === 'blade') { slashArc(S.kit, S.muzzle, p.aim || 0, runVx()); S.glow = 0.08; S.gcol = RGB['_']; } else throwNade(S.kit, S.muzzle, aimOn() && S.muzzle ? aimVec(S.muzzle, -0.25) : [Math.cos(0.6), -Math.sin(0.6)], 200, runVx()); }
 /* the buggy's gun: gatling tracers and spent brass, cannon shells that burst where they land, plasma bolts */
-function gunShot(rig) { const m = S.gmuzzle, Q = GUNS[rig], run = runVx(), [dx, dy] = aimDir(m, S.gdir || [1, 0], rig === 'iron' ? 0.5 : 0.95, Q.spd, run); if (!m) return;
+function gunShot(rig) { const m = S.gmuzzle, Q = GUNS[rig], run = runVx(), [dx, dy] = aimDir(m, S.gdir || [1, 0], rig === 'iron' ? 0.5 : 0.95, Q.spd, run); if (!m) return; sfx('rig_' + rig, { x: m[0] });   // v26.11: sound
   if (rig === 'buck') { S.bolts.push({ x: m[0], y: m[1], vx: dx * Q.spd + run, vy: dy * Q.spd + rnd(-10, 10), age: 0, life: 0.85, tracer: true });
     S.kit.sparks.push({ x: m[0] - dx * 10, y: m[1] - 3, vx: run * 0.85 - rnd(10, 30), vy: -rnd(30, 60), age: 0, life: 0.7, c: RGB[';'] });
     if (Math.random() < 0.6) S.smoke.push({ x: m[0], y: m[1], vx: rnd(-8, 8) + run * 0.8, vy: rnd(-16, -6), age: 0, life: rnd(0.2, 0.4), s: 1, c: rgb(tinted([214, 204, 190])) }); S.gglow = 0.05; S.gcolG = R.FIRE[9]; return; }
@@ -276,6 +277,8 @@ function step(dt) {
     const k = gaitSpeed(); S.t += dt * k; S.x += G.speed * dt * k; S.prevPh = S.ph; S.ph = ((S.t / T) % 1 + 1) % 1;
     if (v.dust && k > 0.5) for (const [leg, off] of Object.entries(G.off)) { const q0 = (S.prevPh + off) % 1, q1 = (S.ph + off) % 1;
       if (q1 < q0) spawn(v.dust, S.x + HO + (leg[1] === 'F' ? 39 : 18) + G.stride / 2); }
+    if (k > 0.5 && !isRig() && !onBoard() && !S.jump) { if (onFoot()) { for (const off of [0, 0.5]) if ((S.ph + off) % 1 < (S.prevPh + off) % 1) sfx('step'); }   // v26.11: hoofbeats and footsteps
+      else for (const off of Object.values(G.off)) if ((S.ph + off) % 1 < (S.prevPh + off) % 1) sfx('hoof', { vol: S.rear ? 0 : 1 }); }
     if (v.trail && k > 0.5 && Math.random() < dt * 30) spawn(1, S.x + HO + 14);
     { const sp = G.speed * k; S.streaks = S.streaks || []; if (sp > 40 && S.tgt && Math.random() < dt * sp / 9) S.streaks.push({ x: S.tgt[0] - rnd(6, 26), y: S.tgt[1] + rnd(-16, 14), vx: sp * rnd(0.45, 0.65), len: Math.round(3 + sp / rnd(10, 16)), age: 0, life: rnd(0.3, 0.55) }); }   // v25: wind streaks peel off behind him at speed
     if (onBoard() && G.speed > 60 && Math.random() < dt * G.speed / 9) spawn(1, S.x + 13 - SG.px + HB.x + rnd(0, 8));   // v25: the thrusters kick up dust at a glide or a boost
@@ -286,15 +289,16 @@ function step(dt) {
     if (isRig() && RD.rig === 'rocket' && Math.random() < dt * 26) { const ex = S.x - BOX - 3, ey = GROUND + 1 - FH + rnd(63, 69); S.smoke.push({ x: ex, y: ey, vx: -rnd(20, 50), vy: rnd(-12, -2), age: 0, life: rnd(0.3, 0.7), s: Math.random() < 0.3 ? 2 : 1, c: Math.random() < 0.25 ? rgb(RGB.o) : null }); }
     if (v.cam === 'static' && S.x - (isRig() ? BOX : 0) > CAM_STATIC + W + 4) S.wait = 1.2;
   }
-  if (S.fire) { const f = S.fire, W5 = f.q ? f : FIRE[f.wpn]; f.t += dt; while (f.n < W5.shots.length && f.t >= W5.shots[f.n]) { f.n++; if (SWING[f.wpn]) { swingRide(f.wpn); continue; } S.glow = f.wpn === 'shot' || f.wpn === 'lever' ? 0.14 : 0.09; S.gcol = f.wpn === 'blast' ? RGB.l : f.wpn === 'tesla' ? RGB['-'] : R.FIRE[9]; puff(f.wpn); if (f.wpn === 'shot') S.shake = 0.14; if (f.wpn === 'lever') S.shake = Math.max(S.shake, 0.08); } if (f.t > W5.end) S.fire = null; }
+  if (S.fire) { const f = S.fire, W5 = f.q ? f : FIRE[f.wpn]; f.t += dt; while (f.n < W5.shots.length && f.t >= W5.shots[f.n]) { f.n++; if (SWING[f.wpn]) { sfx(f.wpn === 'blade' ? 'saber' : f.wpn === 'nade' ? 'nade_throw' : 'whip_swing'); swingRide(f.wpn); continue; } sfx('shot_' + f.wpn); S.glow = f.wpn === 'shot' || f.wpn === 'lever' ? 0.14 : 0.09; S.gcol = f.wpn === 'blast' ? RGB.l : f.wpn === 'tesla' ? RGB['-'] : R.FIRE[9]; puff(f.wpn); if (f.wpn === 'shot') S.shake = 0.14;   /* v26.11: sfx per weapon */ if (f.wpn === 'lever') S.shake = Math.max(S.shake, 0.08); } if (f.t > W5.end) S.fire = null; }
   if (S.gfire) { const gf = S.gfire, Q = GUNS[gf.rig]; gf.t += dt; while (gf.n < Q.n && gf.t >= gf.n * Q.gap) { gf.n++; gunShot(gf.rig); } if (gf.t > (Q.n - 1) * Q.gap + 0.45 || gf.rig !== RD.rig) S.gfire = null; }
   S.gglow = Math.max(0, (S.gglow || 0) - dt);
   S.shake = Math.max(0, (S.shake || 0) - dt);
   kitStep(S.kit, dt, S.anchor, GROUND - 1, e => { S.shake = Math.max(S.shake, 0.22); spawn(12, e.wx); spawn(8, e.wx + 4); });
   stepBolts(dt);
   S.glow = Math.max(0, S.glow - dt);
-  if (S.jump) { const j = S.jump; j.t += dt; if (j.t >= j.T || isRig()) { S.jump = null; if (!isRig()) { spawn(onFoot() ? 6 : 10, S.x + (onFoot() ? 26 : HO + 40)); spawn(onFoot() ? 3 : 6, S.x + (onFoot() ? 30 : HO + 18)); } } }
-  if (S.rear) { const r = S.rear; r.t += dt; if (!r.landed && r.t > REAR_END - 0.35) { r.landed = true; spawn(10, S.x + HO + 46); spawn(6, S.x + HO + 40); } if (r.t > REAR_END) S.rear = null; }
+  if (S.jump) { const j = S.jump; j.t += dt; if (j.t >= j.T || isRig()) { S.jump = null; if (!isRig()) { sfx('land');   // v26.11
+ spawn(onFoot() ? 6 : 10, S.x + (onFoot() ? 26 : HO + 40)); spawn(onFoot() ? 3 : 6, S.x + (onFoot() ? 30 : HO + 18)); } } }
+  if (S.rear) { const r = S.rear; r.t += dt; if (!r.landed && r.t > REAR_END - 0.35) { r.landed = true; sfx('land'); spawn(10, S.x + HO + 46); spawn(6, S.x + HO + 40); } if (r.t > REAR_END) S.rear = null; }
   if (S.streaks) { for (const p of S.streaks) { p.age += dt; p.x += p.vx * dt; } S.streaks = S.streaks.filter(p => p.age < p.life); }
   for (const p of S.smoke) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt * 2; }
   S.smoke = S.smoke.filter(p => p.age < p.life);
@@ -310,7 +314,7 @@ function stepDoom(dt, cam) {
   if (DOOM.next <= 0) { DOOM.next = rnd(0.45, 1.3);
     const d = Math.random(), y = HOR + 8 + d * (GROUND - 30 - HOR - 8), p = 0.7 + d * 0.22, sx0 = rnd(-10, W + 10), beam = Math.random() < 0.55 ? (Math.random() < 0.5 ? 0 : 1) : -1;
     DOOM.ex.push({ wx: sx0 + cam * p, y, p, s: 8 + d * 18, age: beam >= 0 ? -0.35 : 0, beam, seed: Math.random() * 99, boom: false }); }
-  for (const e of DOOM.ex) { e.age += dt; if (!e.boom && e.age >= 0) { e.boom = true; if (e.s > 18) S.shake = Math.max(S.shake || 0, 0.16); DOOM.flash = Math.max(DOOM.flash || 0, e.s / 160); } }
+  for (const e of DOOM.ex) { e.age += dt; if (!e.boom && e.age >= 0) { e.boom = true; sfx('doom_boom', { px: e.wx - cam * e.p, vol: e.s / 22 }); if (e.s > 18) S.shake = Math.max(S.shake || 0, 0.16); DOOM.flash = Math.max(DOOM.flash || 0, e.s / 160); } }
   DOOM.ex = DOOM.ex.filter(e => e.age < 2.6); DOOM.flash = Math.max(0, (DOOM.flash || 0) - dt * 0.8); }
 function disc(cx, cy, r, colAt) { for (let dy = -Math.ceil(r); dy <= Math.ceil(r); dy++) { const w = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy))); for (let dx = -w; dx <= w; dx++) { const c = colAt(dx, dy); if (!c) continue; bx.fillStyle = c; bx.fillRect(Math.round(cx + dx), Math.round(cy + dy), 1, 1); } } }
 function drawBlast(e, cam) { const x = e.wx - cam * e.p, y = e.y, a = e.age, s = e.s, F = R.FIRE, ash = R.ASH;
@@ -413,7 +417,7 @@ function spawnDrone(lv) {
   droneSlot(d); d.x = warp ? cam + d.sx : side > 0 ? cam + W + D.w : cam - D.w; d.y = warp ? d.sy : d.sy - 10;
   DR.list.push(d); }
 /* every so often a V of three skulls tears across the sky */
-function flyBy() { const cam = S.cam || 0, [y0] = skyBand(), y = y0 + rnd(0, 16), dir = Math.random() < 0.7 ? -1 : 1;
+function flyBy() { const cam = S.cam || 0, [y0] = skyBand(), y = y0 + rnd(0, 16), dir = Math.random() < 0.7 ? -1 : 1; sfx('drone_by');   // v26.11
   for (let i = 0; i < 3; i++) DR.list.push({ k: 'skull', by: true, t: 0, ph: rnd(0, TAU), face: dir < 0 ? -1 : 1, vx: dir * 190, vy: 0, warp: 1, out: 0, hist: [], ht: 0, scan: 99, sweep: 0, arc: 99, arcT: 0,
     x: (dir < 0 ? cam + W + 30 : cam - 30) - i * 22 * dir, y: y + (i ? 10 : 0), mines: 7, cock: 0, charge: 0 }); }
 function stepDrones(dt) {
@@ -768,7 +772,8 @@ function ckBox(c) { const C = CLANKS[c.k], bob = C.fly ? Math.round(Math.sin(c.t
 function ckSolid(c, wx, y) { const { C, x0, y0 } = ckBox(c), lx = Math.floor(wx - x0), ly = Math.floor(y - y0); if (lx < 0 || ly < 0 || lx >= C.w || ly >= C.h) return false;
   return CLANKART[c.k].ix[ly * C.w + (c.face < 0 ? C.w - 1 - lx : lx)] >= 0; }
 function ckNear(wx, y, r) { const out = []; for (const c of CK.list) { if (c.dead) continue; const { C, x0, y0 } = ckBox(c), dx = Math.max(x0 + 6 - wx, 0, wx - (x0 + C.w - 6)), dy = Math.max(y0 + 4 - y, 0, y - (y0 + C.h)); if (dx * dx + dy * dy <= r * r) out.push(c); } return out; }
-function ckDamage(c, dmg, hx, hy, dir) { if (c.dead || c.dying) return; c.hp -= dmg; c.hit = 0.16; if (!(c.tel > 0) && !(c.atk > 0)) c.hurtA = pupFrames(c.k, 'hit').dur;   // v26.7: the flinch cycle, unless he is mid-swing c.kx = Math.max(-4, Math.min(4, c.kx + (dir || 1) * Math.min(3, 1 + dmg))); c.cd = Math.min(c.cd, 0.5);
+function ckDamage(c, dmg, hx, hy, dir) { if (c.dead || c.dying) return; c.hp -= dmg; if (c.hp > 0) sfx('ck_hit', { x: hx });   // v26.11
+  c.hit = 0.16; if (!(c.tel > 0) && !(c.atk > 0)) c.hurtA = pupFrames(c.k, 'hit').dur;   // v26.7: the flinch cycle, unless he is mid-swing c.kx = Math.max(-4, Math.min(4, c.kx + (dir || 1) * Math.min(3, 1 + dmg))); c.cd = Math.min(c.cd, 0.5);
   for (let i = 0; i < 4 + Math.min(8, dmg * 2); i++) { const a = rnd(-Math.PI, 0) - (dir < 0 ? 0 : 0); FIGHT.sparks.push({ x: hx, y: hy, vx: Math.cos(a) * rnd(30, 90) + (dir || 1) * 30, vy: Math.sin(a) * rnd(30, 90), age: 0, life: rnd(0.15, 0.4), c: i % 3 ? RGB.y : RGB.w }); }
   if (c.hp <= 0) ckKill(c, dir || 1); }   // v26.8: the kill (deaths section)
 /* blown apart: the sprite is cut into 4x4 pieces that fly off, bounce on the trail and fade; a fireball, smoke and a shake */
@@ -797,7 +802,8 @@ function ckKit(K) {
     for (let i = 0; i <= n; i++) { const x = z.x + (z.ex - z.x) * i / n, y = z.y + (z.ey - z.y) * i / n; for (const c of ckNear(x, y, 3)) if (!got.has(c)) { got.add(c); ckDamage(c, 2.5, x, y, Math.sign(z.ex - z.x) || 1); } } }
   for (const e of K.booms) if (!e.hit) { e.hit = true; if (e.p !== 1) continue; const r = e.s * 1.9; for (const c of ckNear(e.wx, e.y - e.s * 0.6, r)) ckDamage(c, e.s >= 15 ? 7 : 6, c.x, e.y - e.s, Math.sign(c.x - e.wx) || 1); } }
 /* he gets hurt: a flash, a shake, the bar drains. At 0 HP he loses a life and comes back full; with no lives left the ride starts over */
-function hurtRider(dmg, x, y) { if (HP.inv > 0 || B.mode === 'build') return; HP.hp = Math.max(0, HP.hp - dmg); HP.inv = 0.9; HP.hurt = 0.6; S.shake = Math.max(S.shake || 0, 0.2);
+function hurtRider(dmg, x, y) { if (HP.inv > 0 || B.mode === 'build') return; HP.hp = Math.max(0, HP.hp - dmg); HP.inv = 0.9; HP.hurt = 0.6; S.shake = Math.max(S.shake || 0, 0.2); sfx(HP.hp > 0 ? 'hurt' : 'ko');   // v26.11
+ 
   for (let i = 0; i < 8; i++) { const a = rnd(0, TAU); FIGHT.sparks.push({ x, y, vx: Math.cos(a) * rnd(30, 80), vy: Math.sin(a) * rnd(30, 80) - 20, age: 0, life: rnd(0.2, 0.45), c: i % 2 ? [242, 72, 86] : [255, 250, 236] }); }
   const ry = riderAt()[1] - 22; KY.pops.push({ msg: '-' + dmg + ' HP', dx: 0, y: ry, t: 0, col: [242, 72, 86] });
   if (HP.hp > 0) return;
@@ -812,13 +818,13 @@ function ckFight(dt) {
   for (const c of CK.list) { if (c.dead) continue; c.hit = Math.max(0, c.hit - dt); if (c.dying) continue; c.kx *= Math.pow(0.002, dt); if (Math.abs(c.kx) < 0.3) c.kx = 0;
     const Q = CKATK[c.k]; if (!Q || S.wait > 0) continue; const { C, x0, y0 } = ckBox(c), on = x0 + C.w > cam && x0 < cam + W, dx = rx - c.x;
     if (c.tel > 0) { c.tel -= dt; c.face = Math.sign(dx) || c.face; if (c.tel > 0) continue; c.tel = 0; c.cd = rnd(1.6, 3.2); { const P = pupFrames(c.k, 'attack'); c.atk = P.dur - Math.max(0, P.strike) / P.fps; }   // v26.7: the follow-through plays on
-      if (Q.m) { const ex = c.x + c.face * C.w * 0.35, ey = y0 + C.h * 0.4; FIGHT.swipes.push({ x: ex, y: ey, face: c.face, age: 0, life: 0.22, col: CKGLOW[CLANKS[c.k].eyes[0][2]] });
+      if (Q.m) { const ex = c.x + c.face * C.w * 0.35, ey = y0 + C.h * 0.4; FIGHT.swipes.push({ x: ex, y: ey, face: c.face, age: 0, life: 0.22, col: CKGLOW[CLANKS[c.k].eyes[0][2]] }); sfx('ck_swipe', { x: ex });
         if (Math.abs(dx) < Q.reach + C.w * 0.35 && !jumping) hurtRider(Q.dmg, hx, hy); }
       else { const [ex, ey] = CLANKS[c.k].eyes[0], ox = c.face < 0 ? x0 + C.w - 1 - ex : x0 + ex, oy = y0 + ey, lead = rv * Math.abs(dx) / Q.sp * 0.6, tx = rx + lead - ox, ty = hy - oy, d = Math.hypot(tx, ty) || 1;
-        FIGHT.orbs.push({ x: ox, y: oy, vx: tx / d * Q.sp, vy: ty / d * Q.sp, age: 0, life: 3.2, tone: Q.orb, big: Q.big, dmg: Q.dmg }); }
+        FIGHT.orbs.push({ x: ox, y: oy, vx: tx / d * Q.sp, vy: ty / d * Q.sp, age: 0, life: 3.2, tone: Q.orb, big: Q.big, dmg: Q.dmg }); sfx('ck_orb', { x: ox }); }
       continue; }
     c.cd -= dt; if (c.cd > 0 || !on) continue;
-    if (Q.m ? (dx > -Q.reach - C.w * 0.3 && dx < Q.reach + C.w * 0.3 + rv * TELL) : (Math.abs(dx) > 40 && Math.abs(dx) < 190)) c.tel = TELL; }
+    if (Q.m ? (dx > -Q.reach - C.w * 0.3 && dx < Q.reach + C.w * 0.3 + rv * TELL) : (Math.abs(dx) > 40 && Math.abs(dx) < 190)) { c.tel = TELL; sfx('ck_tell', { x: c.x }); } }   // v26.11: sound
   for (const o of FIGHT.orbs) { o.age += dt; o.x += o.vx * dt; o.y += o.vy * dt;
     if (!o.dead && Math.abs(o.x - hx) < 10 && Math.abs(o.y - hy) < 16) { o.dead = true; orbPop(o); hurtRider(o.dmg, o.x, o.y); }
     else if (!o.dead && (o.y > GROUND + 2 || o.age > o.life)) { o.dead = true; orbPop(o); } }
@@ -864,7 +870,7 @@ function pieceDrop(kind, part, st) { const k = kind + part + st; if (k in PDROP)
 const pieceCv = (kind, part, st, T, flip) => pupPaint(kind, 'part|' + part + '|' + st, () => pupPose(kind, { only: part, [part]: { a: st * 45 } }), T, flip);
 const bodyCv = (kind, st, T, flip) => { const A = CLANKART[kind]; return pupPaint(kind, 'all|' + st, () => pupPose(kind, { all: { a: st * 45, c: [A.w / 2, A.h / 2] } }), T, flip); };
 /* the kill: hit-stop, flash, kick, then the style */
-function ckKill(c, dir) { c.dying = 1; c.ddir = dir || 1; c.tel = 0; c.atk = 0; c.hurtA = 0; const big = c.k === 'golem' || c.k === 'brute';
+function ckKill(c, dir) { c.dying = 1; c.ddir = dir || 1; c.tel = 0; c.atk = 0; c.hurtA = 0; const big = c.k === 'golem' || c.k === 'brute'; sfx('ck_kill', { x: c.x, vol: big ? 1.3 : 1 });   // v26.11
   S.hstop = big ? 0.09 : 0.07; S.kit.flash = Math.max(S.kit.flash, 0.12); S.shake = Math.max(S.shake || 0, big ? 0.3 : 0.2);
   if (PUPDEATH === 'gib') dieGib(c, 1); else if (PUPDEATH === 'launch') dieLaunch(c); }   // melt plays its overload cycle first (stepClankers), then dieBoom
 function dieOrigin(c) { const { x0, y0, fy } = ckBox(c); return { ox: x0 - PPAD, oy: y0 - PPAD, fy }; }
@@ -880,7 +886,7 @@ function dieGib(c, force) { c.dead = true; const R = pupParts(c.k), A = CLANKART
 function dieLaunch(c) { c.dead = true; const A = CLANKART[c.k], flip = c.face < 0, { ox, oy, fy } = dieOrigin(c), dir = c.ddir || 1, W2 = A.w + PPAD * 2;
   DIE.bits.push({ k: c.k, body: 1, flip, x: ox, y: oy, vx: dir * rnd(150, 190), vy: -rnd(170, 210), ang: 0, spin: dir * rnd(8, 11), pvx: W2 / 2, pvy: PPAD + A.h / 2, floor: fy - Math.round(A.h * 0.45), age: 0, life: 9, rest: 0, hits: 0, oil: 0.9 }); }
 /* the blast: ring, fireball, embers, sparks in his glow colour, a smoke column, a scorch on the trail */
-function dieBlast(x, y, fy, kind, size) { const glow = CKGLOW[CLANKS[kind].core[2]];
+function dieBlast(x, y, fy, kind, size) { const glow = CKGLOW[CLANKS[kind].core[2]]; sfx('ck_blast', { x, vol: size / 1.5 });   // v26.11
   DIE.rings.push({ x, y, age: 0, life: 0.35, r: 28 * size }); if (size > 1.2) DIE.rings.push({ x, y, age: -0.08, life: 0.45, r: 44 * size });
   S.kit.booms.push({ wx: x, y: fy, p: 1, s: Math.round(12 * size + 4), age: 0, seed: Math.random() * 99, boom: true }); S.kit.flash = Math.max(S.kit.flash, 0.18 * size);
   for (let i = 0; i < 26 * size; i++) { const a = rnd(0, TAU), sp = rnd(50, 190) * size; FIGHT.sparks.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 50, age: 0, life: rnd(0.4, 1.2), c: i % 4 === 0 ? glow : i % 2 ? RGB.y : RGB.o }); }
@@ -898,7 +904,7 @@ function stepDie(dt) {
       if (b.y + b.pvy > b.floor) { b.y = b.floor - b.pvy; S.smoke.push({ x: b.x + b.pvx, y: b.floor + 2, vx: rnd(-20, 20), vy: -rnd(4, 14), age: 0, life: 0.5, s: 2 });
         if (b.body) { b.hits++; if (b.hits >= 2 || Math.abs(b.vy) < 90) { b.age = b.life; dieBlast(b.x + b.pvx, b.y + b.pvy, b.floor + Math.round(CLANKART[b.k].h * 0.45), b.k, 1.5);
             dieScrap(b.k, b.x + b.pvx, b.y + b.pvy, b.flip, Math.sign(b.vx), b.floor + Math.round(CLANKART[b.k].h * 0.45)); continue; } }
-        if (Math.abs(b.vy) > 70) { b.vy *= -0.4; b.vx *= 0.6; b.spin *= 0.6; } else { b.vy = 0; if (b.roll && Math.abs(b.vx) > 8) { b.vx *= Math.pow(0.25, dt); b.spin = b.vx / 5; } else { b.rest = 1; b.vx = 0; b.ang = Math.round(b.ang / (Math.PI / 4)) * Math.PI / 4; } } } }
+        if (Math.abs(b.vy) > 70) { sfx('gib_bounce', { x: b.x + b.pvx, vol: Math.min(1.2, Math.abs(b.vy) / 200) }); b.vy *= -0.4; b.vx *= 0.6; b.spin *= 0.6; } else { b.vy = 0; if (b.roll && Math.abs(b.vx) > 8) { b.vx *= Math.pow(0.25, dt); b.spin = b.vx / 5; } else { b.rest = 1; b.vx = 0; b.ang = Math.round(b.ang / (Math.PI / 4)) * Math.PI / 4; } } } }
     else if (b.twitch && b.age > b.twitch) { b.twitch = Math.random() < 0.5 ? b.age + rnd(0.15, 0.5) : 0; b.ang += (Math.random() < 0.5 ? -1 : 1) * Math.PI / 4; b.tw = 0.08; }   // a limb twitches
     if (b.tw) b.tw = Math.max(0, b.tw - dt);
     if (b.age > b.life - 0.05 && !b.spark) { b.spark = 1; for (let i = 0; i < 4; i++) FIGHT.sparks.push({ x: b.x + b.pvx, y: b.y + b.pvy, vx: rnd(-40, 40), vy: -rnd(40, 90), age: 0, life: 0.3, c: RGB.y }); } }   // one last spark
@@ -1213,7 +1219,8 @@ $('ptabs').addEventListener('keydown', e => { const i = tabs.indexOf(document.ac
   if (j >= 0) { e.preventDefault(); e.stopPropagation(); showTab(tabs[j], true); } });
 showTab(tabs.find(b => { try { return b.id === localStorage.getItem('saddle-tab'); } catch (e) { return false; } }) || tabs[0]);
 
-function setRide(k, val) { RD[k] = val; saveRide(); if (k === 'wpn' && LK.gun !== val) { LK.gun = val; saveLook(); standCache.clear(); if (B.mode === 'build') renderBuilder(); } const keep = S.x; S.v = rideV(); if (k === 'rig' || k === 'mount') { S.gfire = null; S.rear = null; } if (k === 'cam' || k === 'gait' || ((k === 'rig' || k === 'mount') && RD.cam === 'static')) reset(); else S.x = keep; syncAll(); drawStrip(); }
+function setRide(k, val) { if (k === 'wpn' && RD.wpn !== val) sfx('ui_swap');   // v26.11
+  RD[k] = val; saveRide(); if (k === 'wpn' && LK.gun !== val) { LK.gun = val; saveLook(); standCache.clear(); if (B.mode === 'build') renderBuilder(); } const keep = S.x; S.v = rideV(); if (k === 'rig' || k === 'mount') { S.gfire = null; S.rear = null; } if (k === 'cam' || k === 'gait' || ((k === 'rig' || k === 'mount') && RD.cam === 'static')) reset(); else S.x = keep; syncAll(); drawStrip(); }
 for (const k in RIDE) $('r-' + k).addEventListener('change', e => setRide(k, e.target.value));
 $('r-frame').addEventListener('change', e => { S.close = e.target.value === '1'; syncAll(); });
 $('r-speed').addEventListener('change', e => { S.speed = +e.target.value; });
@@ -1365,6 +1372,8 @@ setMode(B.mode);
 
 /* ---- v13: the game view. The picture fills the window; round buttons sit on it; the gear or pause opens a menu that holds every setting, the keys and the patch notes ---- */
 const ICON = {
+  snd: ['............', '.....#......', '....##...#..', '...###....#.', '######.#..#.', '######..#.#.', '######..#.#.', '######.#..#.', '...###....#.', '....##...#..', '.....#......', '............'],   // v26.11
+  mute: ['............', '.....#......', '....##......', '...###......', '######.#...#', '######..#.#.', '######...#..', '######..#.#.', '...###.#...#', '....##......', '.....#......', '............'],
   board: ['............', '.....##.....', '.....##.....', '...######...', '.....##.....', '.....##.....', '....#..#....', '...#....#..#', '.##########.', '..##....##..', '............', '..#.#..#.#..'],
   jump: ['............', '...##.......', '...##.......', '..####......', '.#.##.#.....', '...###......', '..#..#......', '.#....#.....', '............', '......#.#.#.', '.....#.....#', '##########..'],
   star: ['.....##.....', '.....##.....', '....####....', '############', '.##########.', '..########..', '...######...', '..########..', '..###..###..', '.###....###.', '.##......##.', '............'],
@@ -1398,7 +1407,7 @@ $('hud').innerHTML = `<div class="hud-tl px">Clankslinger</div><div class="hud-t
 $('resume').innerHTML = icon('play') + '<span>Resume</span>';
 /* the menu's own panes: what's selected right now, every key, and the patch notes */
 const KEYS = [['Space', 'Pause or resume'], ['Esc', 'Pause menu, or back out of settings'], ['Click', 'Aim and fire at that spot'], ['← ↑ → ↓', 'Move the crosshair (Shift: faster)'], ['F', 'Fire straight ahead, crack or throw'], ['V', 'Buggy gun'], ['J', 'Jump'], ['R', 'Rear up'], ['G', 'Next weapon'], ['M', 'Next rig'], ['1 2 3', 'Walk, trot, gallop (on foot: walk, run, sprint)'], ['O', 'On foot or on horseback'], ['H', 'Hover board on or off'],
-  ['C', 'Next coat'], ['N', 'Drones'], ['K', 'Clankers'], ['A', 'Gallery of every asset'], ['P', 'Next place'], ['L', 'Next light'], ['W', 'Next weather'], ['− =', 'Fidelity down, up'], ['Z', 'Zoom'], ['B', 'Ride or wardrobe'], ['S', 'Shuffle (wardrobe)']];
+  ['C', 'Next coat'], ['N', 'Drones'], ['K', 'Clankers'], ['A', 'Gallery of every asset'], ['U', 'Sound board'], ['P', 'Next place'], ['L', 'Next light'], ['W', 'Next weather'], ['− =', 'Fidelity down, up'], ['Z', 'Zoom'], ['B', 'Ride or wardrobe'], ['S', 'Shuffle (wardrobe)']];
 $('pane-keys').innerHTML = `<h3 class="px">Loadout</h3><dl class="load" id="loadout"></dl><h3 class="px">Screen</h3><div class="pane-row">${sel('ui-lay', 'Layout', [['game', 'Full-screen game'], ['page', 'Classic page']], 'game')}</div><h3 class="px">Keys</h3><dl class="keyl">${KEYS.map(([k, d]) => `<dt><kbd>${k}</kbd></dt><dd>${d}</dd>`).join('')}</dl>`;
 { const log = document.querySelector('.log ul'), shot = document.querySelector('.cols .shots img');
   if (log) $('pane-notes').innerHTML = (shot ? `<h3 class="px">What changed</h3><img class="notes-shot" src="${shot.getAttribute('src')}" alt="${shot.getAttribute('alt') || ''}">` : '') + `<h3 class="px">Patch notes</h3><ul class="notes">${log.innerHTML}</ul>`; }
@@ -1628,7 +1637,7 @@ function stepKyber(dt) {
   for (const q of KY.list) if (!q.got && rx >= q.x - 4) { q.got = true; takeKyber(q, ry + (q.dy || 0)); }
   KY.list = KY.list.filter(q => !q.got && q.x > cam - 40); }
 function takeKyber(q, ry) {
-  const K = KYBER[q.k], col = K.glow, y = ry - 12; let msg;
+  const K = KYBER[q.k], col = K.glow, y = ry - 12; let msg; sfx(K.fx === 'life' ? 'kyber_life' : 'kyber');   // v26.11
   if (K.fx === 'life') { HP.lives = Math.min(9, HP.lives + 1); HP.lifeFlash = 0.9; msg = '+1 LIFE'; }
   else { const before = HP.hp; HP.hp = K.fx === 'full' ? HP.max : Math.min(HP.max, HP.hp + K.amt); HP.gain = HP.hp - before; HP.flash = 0.8; msg = K.fx === 'full' ? 'FULL HP' : HP.gain ? '+' + HP.gain + ' HP' : 'HP FULL'; }
   KY.pops.push({ msg, dx: q.x - riderAt()[0], y: y - 10, t: 0, col: K.fx === 'life' ? [255, 110, 110] : col });
@@ -2088,7 +2097,7 @@ function galDeal() {
   return S0; }
 /* the overlay: a header with the light, the motion, a shuffle and a close; sections of cards below */
 function galBuild() {
-  let g = $('gallery'); if (!g) { document.body.insertAdjacentHTML('beforeend', `<div id="gallery" role="dialog" aria-modal="true" aria-label="Gallery of every asset" hidden><div class="ghead"><div class="gtop"><b class="px gtitle">${icon('grid')}Gallery</b><button type="button" class="gbtn" id="g-close" aria-label="Close the gallery">${icon('cross')}<span>Close</span></button></div><div class="gbar">
+  let g = $('gallery'); if (!g) { document.body.insertAdjacentHTML('beforeend', `<div id="gallery" role="dialog" aria-modal="true" aria-label="Gallery of every asset" hidden><div class="ghead"><div class="gtop"><b class="px gtitle">${icon('grid')}Gallery</b><button type="button" class="gbtn" id="g-snd">${icon('snd')}<span>Sounds</span></button><button type="button" class="gbtn" id="g-close" aria-label="Close the gallery">${icon('cross')}<span>Close</span></button></div><div class="gbar">
     <fieldset class="ggrp"><legend>View</legend><label class="gf"><span>Light</span><select id="g-tod">${Object.keys(TOD).map(k => `<option value="${k}">${TOD[k].name}</option>`).join('')}</select></label>
     <label class="gf"><span>Motion</span><select id="g-mot">${GMOT.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
 </fieldset>
@@ -2098,7 +2107,7 @@ function galBuild() {
 </fieldset></div></div><div id="g-body" class="gbody"></div>${recMenuHtml()}</div>`);
     g = $('gallery'); if (!g) return null;
     $('g-tod').onchange = e => { GAL.tod = e.target.value; g.dataset.tod = GAL.tod; galFill(false); }; $('g-mot').onchange = e => { GAL.motion = e.target.value; galFill(false); };
-    $('g-shuf').onclick = () => galFill(true); $('g-close').onclick = galClose;
+    $('g-shuf').onclick = () => galFill(true); $('g-close').onclick = galClose; $('g-snd').onclick = () => { galClose(); sndOpen(); };   // v26.11
     recWire();   // v26.5
     $('g-sec').onchange = e => { const h = $('gs' + e.target.value); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; }
   return g; }
@@ -2242,12 +2251,12 @@ function recWire() { const p = $('g-rec'), body = $('g-body');
 ICON.restart = ['............', '....#####...', '...#.....#..', '..#.......#.', '.#.........#', '.#.........#', '.#.........#', '###........#', '.#........#.', '.........#..', '....#####...', '............'];
 ICON.keys = ['............', '............', '############', '#.#.#.#.#.##', '############', '#.#.#.#.#.##', '############', '##.######.##', '############', '............', '............', '............'];
 ICON.notes = ['..########..', '..#......##.', '..#.####.#.#', '..#......###', '..#.#####..#', '..#........#', '..#.#####..#', '..#........#', '..#.####...#', '..#........#', '..##########', '............'];
-const PZ = [['pz-resume', 'play', 'Resume', 'Esc'], ['pz-restart', 'restart', 'Restart the ride'], ['pz-settings', 'gear', 'Settings'], ['pz-ward', 'hat', 'Wardrobe'], ['pz-gal', 'grid', 'Gallery'], ['pz-keys', 'keys', 'Controls'], ['pz-notes', 'notes', 'Patch notes'], ['pz-title', 'star', 'Title screen']];
+const PZ = [['pz-resume', 'play', 'Resume', 'Esc'], ['pz-restart', 'restart', 'Restart the ride'], ['pz-settings', 'gear', 'Settings'], ['pz-ward', 'hat', 'Wardrobe'], ['pz-gal', 'grid', 'Gallery'], ['pz-snd', 'snd', 'Sound: on'], ['pz-keys', 'keys', 'Controls'], ['pz-notes', 'notes', 'Patch notes'], ['pz-title', 'star', 'Title screen']];
 document.body.insertAdjacentHTML('beforeend', `<div id="pausem" role="dialog" aria-modal="true" aria-labelledby="pz-h" hidden><div class="pz-card"><h2 id="pz-h" class="px">Paused</h2><p id="pz-sub"></p><div class="pz-list">${PZ.map(([id, ic, l, k]) => `<button type="button" id="${id}"${id === 'pz-resume' ? ' class="pz-main"' : ''}>${icon(ic)}<span>${l}</span>${k ? `<kbd>${k}</kbd>` : ''}</button>`).join('')}</div></div></div>`);
 let pzBack = false;   // settings were opened from the pause menu, so closing them comes back to it
 function pzShown() { const m = document.getElementById('pausem'); return !!m && !m.hidden; }
 function pzOpen() { if (UI !== 'game' || pzShown() || GAL.open) return; if (document.body.classList.contains('menu')) return;
-  S.playing = false; syncPlay(); document.body.classList.add('paused'); $('pausem').hidden = false;
+  S.playing = false; syncPlay(); document.body.classList.add('paused'); $('pausem').hidden = false; sfx('ui_pause');
   const pl = ENV.place.opts.find(o => o[0] === E.place);
   $('pz-sub').textContent = (B.mode === 'build' ? ['Wardrobe', WEAPONS[LK.gun]] : [pl ? pl[1] : '', onBoard() ? 'Hover board, ' + gaitName(RD.gait).toLowerCase() : onFoot() ? 'On foot, ' + gaitName(RD.gait).toLowerCase() : gaitName(RD.gait) + ' on horseback', WEAPONS[RD.wpn]]).filter(Boolean).join(' · ');
   $('pz-ward').querySelector('span').textContent = B.mode === 'build' ? 'Back to the ride' : 'Wardrobe'; $('pz-resume').focus(); }
@@ -2259,6 +2268,8 @@ const pzMenu = tab => () => { pzClose(false); pzBack = true; openMenu(tab); $('r
 $('pz-settings').onclick = pzMenu(); $('pz-keys').onclick = pzMenu('t-keys'); $('pz-notes').onclick = pzMenu('t-notes');
 $('pz-ward').onclick = pzTo(() => { $('h-build').click(); S.playing = true; syncPlay(); });
 $('pz-gal').onclick = pzTo(galOpen);
+$('pz-snd').onclick = () => { sndMute(); sfx('ui_click'); };   // v26.11: sound on or off
+sndMute(SND.on);
 { const c0 = closeMenu; closeMenu = function () { const back = pzBack; pzBack = false; $('resume').lastChild.textContent = 'Resume';
     if (back && document.body.classList.contains('menu')) { document.body.classList.remove('menu'); $('rpanel').removeAttribute('role'); $('rpanel').removeAttribute('aria-modal'); pzOpen(); } else c0(); };
   $('resume').onclick = () => closeMenu(); $('scrim').onclick = () => closeMenu(); }
@@ -2278,7 +2289,7 @@ function tlOpen() { if (UI !== 'game') return; pzClose(false); if (GAL.open) gal
   const m = $('titlem'), lg = $('tl-logo'); tlFit(); m.hidden = false; document.body.classList.add('title'); lg.classList.remove('in'); void lg.offsetWidth; lg.classList.add('in');
   if (B.mode !== 'build') { S.playing = true; syncPlay(); } $('tl-ride').focus({ preventScroll: true }); }
 function tlClose() { if (!tlShown()) return; $('titlem').hidden = true; document.body.classList.remove('title'); }
-function tlRide() { tlClose(); if (B.mode === 'build') setMode('ride'); reset(); S.playing = true; syncPlay(); $('h-pause').focus({ preventScroll: true }); }
+function tlRide() { tlClose(); sfx('ui_start'); if (B.mode === 'build') setMode('ride'); reset(); S.playing = true; syncPlay(); $('h-pause').focus({ preventScroll: true }); }
 $('tl-ride').onclick = e => { e.stopPropagation(); tlRide(); };
 $('tl-ward').onclick = e => { e.stopPropagation(); tlClose(); if (B.mode !== 'build') setMode('build'); S.playing = true; syncPlay(); $('h-build').focus({ preventScroll: true }); };
 $('tl-gal').onclick = e => { e.stopPropagation(); tlClose(); galOpen(); };

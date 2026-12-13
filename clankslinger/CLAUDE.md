@@ -7,12 +7,14 @@ A pixel-art western ride game in one HTML page. A cowboy rides through towns, de
 - `src/styles.css`: all CSS.
 - `src/sprites.js`: palette, the pixel-puppet method (palette letters, posed parts, outline), hero, horse, rigs, drones, kyber art (`KYART`, `KYBER`).
 - `src/scene.js`: the places and props.
+- `src/sound.js` (v26.11): sound. `SNDLIB` (catalog injected by build.js), `SYN` (sounds made in code), `SEVS` (game events and their first recipes), `sfx(id, {x, px, vol})` plays an event, `sndAmbTick` runs the place's ambience loop, and the Sound board (`sndOpen`, `SB`, `sbRec`, `sbLib`). Edits live in localStorage `clank-snd`.
+- `src/sounds/<pack>/*.ogg`: Kenney CC0 clips (impact, rpg, scifi), copied to `dist/sounds/` at build. The page fetches them, so open it through a server (`npm run serve`), not as a file.
 - `src/app.js`: everything else: ride loop, physics, clankers, kyber pickups and VFX, fidelity and colour grade, Builder, game UI, gallery, holo cards, title screen.
 - `src/assets/*.png`: pictures inlined at build time with `@@ASSET:name.png@@`.
 - `build.js`: joins the parts into `dist/index.html` (the published single file) and `dist/notitle.html` (title screen skipped, for tests).
 - `tests/`: jsdom checks. `tests/run.js` runs them all.
 
-The three scripts share one block scope, in this order: sprites, scene, app. Names are global within it, so check for clashes before adding a top-level name.
+The four scripts share one block scope, in this order: sprites, scene, sound, app. sound.js runs before app.js, so it only touches app names inside functions. Names are global within it, so check for clashes before adding a top-level name.
 
 ## Commands
 - `npm install` once (jsdom, for tests).
@@ -47,5 +49,6 @@ Search for these section comments:
 
 ## State at hand-over (Dec 10, 2026)
 - Built: v26.9.1 (clankers walk with Stomp, Art's pick; walk frames planted on the ground) in `dist/`, on main (Dec 11). v26.9: Gallery cleanup (square cards, grouped controls, rear + fire). v26.8 (gib deaths, Art's pick); v26.7 added Feral clanker animation. v26.6 to v26.8 are on main (commit 6cccade, Dec 11) along with v26.5 in artlzo/clanker-glutch (public), live at https://artlzo.github.io/clanker-glutch/. Last published: v26.4, as the claude.ai artifact "Clankslinger: saddle up". The v26.4 build had sha256 ba3cc145343f859df40be8e54b34468de73531a1a7865f15bc143c923d561f54.
+- v26.11 (Dec 13): sound and the Sound board, built in this folder on top of main's v26.10; not pushed yet. Recipes are Claude's first picks; Art tunes them on the board and pastes Copy my changes back to bake them in as defaults.
 - Settled: clanker hits cost the cowboy HP (v26.6). Open question for Art: what is "Pixelcore" (he mentioned it; nothing by that name was found)?
 - Checks run in jsdom with a stub canvas, so they catch errors and wiring, not looks. Look at the page in a real browser before calling a visual change done.
