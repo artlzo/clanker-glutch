@@ -534,6 +534,7 @@ body.play #ghint{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px
       <ul><li>Two modes. Game mode (Play on the title, or Enter) is just playing: HP box, weapon bar, pause. Demo mode (Demo on the title, or the pause menu) is the playground with every button, the Wardrobe and the Gallery.</li><li>Game mode keys: Space jumps (press it just before landing and it still jumps). Z, J, Enter or F fire: a tap shoots at once, holding keeps shooting.</li><li>Hold Up or W to shoot straight up, Up and Right or X for diagonal, Down or S for low. Q and E switch weapons, R rears up, Esc or P pauses. A click aims and fires; holding the click keeps firing.</li><li>Weapons you can see: a bar with all eight guns in their real pixel art, the one in hand lit; switching pops the new one up big with its name.</li><li>Phones keep Jump, Fire (hold it) and Swap.</li></ul>
       <p style="font-size:13px;opacity:.75;margin:6px 0 0">Headless Chrome, 1280×720. Before: v26.8. Now: game mode, just after switching to the 12-gauge.</p></section>
     <section class="card log"><h2>Changelog</h2><ul>
+      <li><b>v26.11.1 · Dec 13</b> Kyber gems turn up about a quarter as often: one every 12 to 20 seconds at a gallop. Settings, Kyber power-ups, Lots brings back the old rate.</li>
       <li><b>v26.11 · Dec 13</b> Sound. Shots, booms, hits, kills, hoofbeats, pickups, menus and an ambience loop for every place, from Kenney's free packs and sounds made in code. A hidden Sound board (U in demo mode) to audition, layer and tune them.</li>
       <li><b>v26.10 · Dec 11</b> Game mode and demo mode. Game mode is just playing, with Space to jump, hold Z to keep firing, arrows to aim, Q and E to switch weapons and a weapon bar that shows every gun. Demo mode is the playground.</li>
       <li><b>v26.9.1 · Dec 11</b> Clankers stomp: a slow, heavy 4-frame walk in whole pixels, feet on the ground. The wraith still floats.</li>
@@ -4213,7 +4214,7 @@ function drawBogAir(cam) {   // spores drifting up past him
 /* ---- kyber power-ups: they float along the trail at chest height; ride through one to take it ---- */
 const HP = { hp: 40, max: 100, lives: 3, shown: 40, flash: 0, gain: 0, lifeFlash: 0 };
 const KYW = { green_cell: 1, ice_shard: 1, red_reactor: 1.3, purple_hex: 1, amber_charm: 1, blue_tube: 1, pink_twin: 1, toxic_canister: 1, prism_relic: 0.6, green_cluster: 1, magma_slab: 1, teal_pylon: 1 };
-const KYGAP = { on: [300, 520], lots: [110, 200] };
+const KYGAP = { on: [1200, 2000], lots: [300, 520] };   // v26.11.1: gems about a quarter as often (Art: too many); Lots is the old On
 const KY = { list: [], next: null, cam: null, key: '', pops: [], sparks: [], rings: [] };
 const kyCache = new Map();
 function kyCv(kind, T, tod) { const key = (tod || E.tod) + '|' + kind; let cv = kyCache.get(key); if (cv) return cv;
@@ -4260,7 +4261,7 @@ function stepKyber(dt) {
   HP.flash = Math.max(0, HP.flash - dt); HP.lifeFlash = Math.max(0, HP.lifeFlash - dt); HP.shown += (HP.hp - HP.shown) * Math.min(1, dt * 4); if (Math.abs(HP.hp - HP.shown) < 0.3) HP.shown = HP.hp;
   const lv = B.mode === 'build' ? 'off' : E.kyber, cam = S.cam || 0;
   if (lv === 'off') { KY.list.length = 0; KY.next = null; return; }
-  const key = lv; if (KY.next === null || KY.cam === null || KY.key !== key || Math.abs(cam - KY.cam) > 50) { KY.list.length = 0; KY.next = cam + rnd(150, 260); KY.key = key; }
+  const key = lv; if (KY.next === null || KY.cam === null || KY.key !== key || Math.abs(cam - KY.cam) > 50) { KY.list.length = 0; KY.next = cam + rnd(lv === 'lots' ? 150 : 500, lv === 'lots' ? 260 : 900); KY.key = key; }   // v26.11.1: the first gem is further off too
   KY.cam = cam; const gap = KYGAP[lv] || KYGAP.on;
   while (KY.next < cam + W + 60) { KY.list.push({ k: pickKyber(), x: KY.next, ph: Math.random() * TAU }); KY.next += rnd(gap[0], gap[1]); }
   const [rx, ry0] = riderAt(), ry = ry0 + jumpLift();   // v25.2: the gems keep their own height on the trail; a jump doesn't lift them
