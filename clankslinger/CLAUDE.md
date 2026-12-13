@@ -49,6 +49,6 @@ Search for these section comments:
 
 ## State at hand-over (Dec 10, 2026)
 - Built: v26.9.1 (clankers walk with Stomp, Art's pick; walk frames planted on the ground) in `dist/`, on main (Dec 11). v26.9: Gallery cleanup (square cards, grouped controls, rear + fire). v26.8 (gib deaths, Art's pick); v26.7 added Feral clanker animation. v26.6 to v26.8 are on main (commit 6cccade, Dec 11) along with v26.5 in artlzo/clanker-glutch (public), live at https://artlzo.github.io/clanker-glutch/. Last published: v26.4, as the claude.ai artifact "Clankslinger: saddle up". The v26.4 build had sha256 ba3cc145343f859df40be8e54b34468de73531a1a7865f15bc143c923d561f54.
-- v26.11 (Dec 13): sound and the Sound board, built in this folder on top of main's v26.10; not pushed yet. Recipes are Claude's first picks; Art tunes them on the board and pastes Copy my changes back to bake them in as defaults.
+- v26.11 (Dec 13): sound and the Sound board, live on main (PR 4, merged Dec 13). Recipes are Claude's first picks; Art tunes them on the board and pastes Copy my changes back to bake them in as defaults.
 - Settled: clanker hits cost the cowboy HP (v26.6). Open question for Art: what is "Pixelcore" (he mentioned it; nothing by that name was found)?
 - Checks run in jsdom with a stub canvas, so they catch errors and wiring, not looks. Look at the page in a real browser before calling a visual change done.
