@@ -9,12 +9,14 @@ A pixel-art western ride game in one HTML page. A cowboy rides through towns, de
 - `src/scene.js`: the places and props.
 - `src/sound.js` (v26.11): sound. `SNDLIB` (catalog injected by build.js), `SYN` (sounds made in code), `SEVS` (game events and their first recipes), `sfx(id, {x, px, vol})` plays an event, `sndAmbTick` runs the place's ambience loop, and the Sound board (`sndOpen`, `SB`, `sbRec`, `sbLib`). Edits live in localStorage `clank-snd`.
 - `src/sounds/<pack>/*.ogg`: Kenney CC0 clips (impact, rpg, scifi), copied to `dist/sounds/` at build. The page fetches them, so open it through a server (`npm run serve`), not as a file.
+- `src/boss-art.js` (v26.14): Big Boiler's frames, written by `tools/boiler.py` (stand-in art; replace the frames, keep the names).
+- `src/level.js` (v26.14): level 1 and its boss. `LV` (phase, waves in `LVWAVES`, TNT, streak, bounty), `BO` (the boss; lives at a screen x), `lvStart`, `lvQuit` (puts Art's own place and mount back), `stepLevel`, `drawLevel`, `drawLevelHud`, `lvEnd`. Runs before app.js, like sound.js.
 - `src/app.js`: everything else: ride loop, physics, clankers, kyber pickups and VFX, fidelity and colour grade, Builder, game UI, gallery, holo cards, title screen.
 - `src/assets/*.png`: pictures inlined at build time with `@@ASSET:name.png@@`.
 - `build.js`: joins the parts into `dist/index.html` (the published single file) and `dist/notitle.html` (title screen skipped, for tests).
 - `tests/`: jsdom checks. `tests/run.js` runs them all.
 
-The four scripts share one block scope, in this order: sprites, scene, sound, app. sound.js runs before app.js, so it only touches app names inside functions. Names are global within it, so check for clashes before adding a top-level name.
+The scripts share one block scope, in this order: sprites, scene, sound, boss-art, level, app. sound.js runs before app.js, so it only touches app names inside functions. Names are global within it, so check for clashes before adding a top-level name.
 
 ## Commands
 - `npm install` once (jsdom, for tests).

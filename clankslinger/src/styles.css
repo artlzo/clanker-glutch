@@ -458,3 +458,13 @@ body.play #ghint{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px
 @media (max-width:900px){.sb-body{grid-template-columns:1fr;overflow:auto}.sb-col{overflow:visible}.sb-ev,.sb-lib{border:0;border-top:2px solid var(--line)}.sb-ev{order:2}.sb-lib{order:3}}
 /* v26.13: the backdrop colour picker, a square swatch */
 .ghead .gcol input{width:42px;height:42px;box-sizing:border-box;padding:2px;border:2px solid var(--line);border-radius:0;background:var(--panel);cursor:pointer}.ghead .gcol input::-webkit-color-swatch-wrapper{padding:0}.ghead .gcol input::-webkit-color-swatch{border:0;border-radius:0}
+/* v26.14: the end screen of a level */
+#lvend{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:12px;background:rgba(13,7,9,.6);font-family:"Pixelify Sans",ui-monospace,monospace}
+#lvend[hidden]{display:none}
+#lvend h2{margin:0 0 4px;font-size:30px;text-align:center;color:var(--btn)}
+#lvend p{margin:0 0 14px;text-align:center;color:var(--mute)}
+#le-tally{margin:0 0 16px;font-size:17px}
+#le-tally div{display:flex;justify-content:space-between;gap:16px;padding:7px 4px;border-bottom:2px solid var(--line)}
+#le-tally dt{color:var(--mute)}
+#le-tally dd{margin:0;font-variant-numeric:tabular-nums}
+@media (max-height:560px){#lvend .pz-card{width:min(560px,100%);padding:12px 16px}#lvend h2{font-size:24px}#lvend p{margin-bottom:6px}#le-tally{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin-bottom:10px;font-size:15px}#le-tally div{padding:4px 2px}#lvend .pz-list{flex-direction:row}#lvend .pz-list button{flex:1;margin:0}}
