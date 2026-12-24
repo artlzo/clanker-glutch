@@ -7,7 +7,7 @@ const SDIR = path.join(__dirname, 'src/sounds'), lib = {};
 for (const pack of fs.readdirSync(SDIR).filter(d => fs.statSync(path.join(SDIR, d)).isDirectory()).sort()) {
   lib[pack] = {};
   for (const f of fs.readdirSync(path.join(SDIR, pack)).filter(f => f.endsWith('.ogg')).sort()) { const fam = f.replace(/\.ogg$/, '').replace(/_?\d+$/, ''); (lib[pack][fam] = lib[pack][fam] || []).push(f); } }
-const script = '\n{\n' + R('src/sprites.js') + R('src/scene.js') + '\n' + R('src/sound.js').replace('/*@@SOUNDS@@*/{}', JSON.stringify(lib)) + '\n' + R('src/app.js') + '\n}';
+const script = '\n{\n' + R('src/sprites.js') + R('src/scene.js') + '\n' + R('src/sound.js').replace('/*@@SOUNDS@@*/{}', JSON.stringify(lib)) + '\n' + R('src/boss-art.js') + R('src/level.js') + '\n' + R('src/app.js') + '\n}';
 const page = asset(R('src/page.html')).split('/*@@STYLES@@*/').join(asset(R('src/styles.css'))).split('/*@@SCRIPT@@*/').join(script);
 fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, 'dist/index.html'), page);

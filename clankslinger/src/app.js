@@ -27,7 +27,7 @@ const PACE = { walk: 'Walk', trot: 'Run', gallop: 'Sprint' };
 const BPACE = { walk: 'Cruise', trot: 'Glide', gallop: 'Boost' };
 const gaitName = g => onBoard() ? BPACE[g] : onFoot() ? PACE[g] : RIDE.gait.opts.find(o => o[0] === g)[1];
 try { const s = JSON.parse(localStorage.getItem('saddle-ride') || '{}'); for (const k in RD) if (s[k] && RIDE[k].opts.some(o => o[0] === s[k])) RD[k] = s[k]; } catch (e) {}
-const saveRide = () => { try { localStorage.setItem('saddle-ride', JSON.stringify(RD)); } catch (e) {} };
+const saveRide = () => { try { localStorage.setItem('saddle-ride', JSON.stringify(lvKeep(RD, 'RD'))); } catch (e) {} };
 const rideV = () => ({ gait: RD.gait, coat: RD.coat, cam: RD.cam, dust: onFoot() ? 0 : { walk: 0, trot: 3, gallop: 5 }[RD.gait], trail: !onFoot() && RD.gait === 'gallop' });
 const ENV = {
   place: { label: 'Place', opts: Object.keys(PLACES).map(k => [k, PLACES[k].name]) },
@@ -44,7 +44,7 @@ const FID = ['1-bit', '4 tones', '16 colours', 'Game', 'Rich'];
 let fid = 3;
 try { const s = JSON.parse(localStorage.getItem('saddle-env') || '{}'); for (const k in E) if (s[k] && ENV[k].opts.some(o => o[0] === s[k])) E[k] = s[k];
   if (Number.isInteger(s.fid) && s.fid >= 0 && s.fid <= 4) fid = s.fid; } catch (e) {}
-const saveEnv = () => { try { localStorage.setItem('saddle-env', JSON.stringify({ ...E, fid })); } catch (e) {} };
+const saveEnv = () => { try { localStorage.setItem('saddle-env', JSON.stringify({ ...lvKeep(E, 'E'), fid })); } catch (e) {} };
 /* the rider's pose */
 const POSE = { aim: { label: 'Aim', min: -30, max: 90, step: 5, def: 0, unit: '°' }, handH: { label: 'Hand height', min: -3, max: 3, step: 1, def: 0, up: true },
   lean: { label: 'Lean', min: -2, max: 3, step: 1, def: 0 }, rise: { label: 'Stand in stirrups', min: 0, max: 3, step: 1, def: 0 } };
@@ -304,7 +304,7 @@ function step(dt) {
   S.smoke = S.smoke.filter(p => p.age < p.life);
   for (const p of S.parts) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 40 * dt; p.vx *= 1 - dt * 1.5; }
   S.parts = S.parts.filter(p => p.age < p.life);
-  S.cam = camFor(S.x); if (E.place === 'doom') stepDoom(dt, S.cam); const dc = S.cam - cam0; stepWeather(dt, dc > 50 || dc < -50 ? 0 : dc); stepDrones(dt); stepClankers(dt); stepSlugs(dt); stepKyber(dt); AIM.idle += dt; if (AIM.idle >= 5 && !S.fire && !S.gfire) AIM.pt = null; AIM.kick = Math.max(0, AIM.kick - dt);
+  S.cam = camFor(S.x); if (E.place === 'doom') stepDoom(dt, S.cam); const dc = S.cam - cam0; stepWeather(dt, dc > 50 || dc < -50 ? 0 : dc); stepDrones(dt); stepClankers(dt); stepLevel(dt); stepSlugs(dt); stepKyber(dt); AIM.idle += dt; if (AIM.idle >= 5 && !S.fire && !S.gfire) AIM.pt = null; AIM.kick = Math.max(0, AIM.kick - dt);
 }
 /* ---- Armageddon: saucers on his tail, blasts off the trail, fires, falling ash ---- */
 const DOOM = { ex: [], next: 0.4 };
@@ -530,7 +530,7 @@ function drawAim(c) { if (!aimOn() || (!AIM.over && AIM.idle > 1.5)) return;
   px(x, y, '#f24856'); px(x + 1, y, '#170c12'); px(x - 1, y, '#170c12'); px(x, y + 1, '#170c12'); px(x, y - 1, '#170c12'); c.globalAlpha = 1; }
 /* ---- v15: clankers. Demon alien walkers along the far edge of the trail. He rides past; they turn to watch him, prowl, float and glower. Nobody shoots. ---- */
 const CK = { list: [], next: null, cam: null };
-const clankLevel = () => B.mode === 'build' ? 'off' : E.clank === 'auto' ? (E.place === 'doom' ? 'pack' : 'few') : E.clank;
+const clankLevel = () => B.mode === 'build' ? 'off' : LV.on ? 'few' : E.clank === 'auto' ? (E.place === 'doom' ? 'pack' : 'few') : E.clank;
 const CKGAP = { few: [260, 440], pack: [140, 240], horde: [84, 150] };
 const CKMIX = { bog: ['wraith', 'golem', 'hound', 'stalker', 'reaper', 'brute'], doom: ['golem', 'brute', 'wraith', 'stalker', 'hound', 'reaper'], other: ['hound', 'reaper', 'stalker', 'wraith', 'brute', 'golem'] };
 const clankCache = new Map();
@@ -555,7 +555,7 @@ function stepClankers(dt) {
   const gap = CKGAP[lv] || CKGAP.few;
   const key = E.place + lv; if (CK.next === null || CK.cam === null || CK.key !== key || Math.abs(cam - CK.cam) > 50) { CK.list.length = 0; CK.next = cam + rnd(30, 90); CK.key = key; }   // a fresh stretch of trail
   CK.cam = cam;
-  while (CK.next < cam + W + 80) { spawnClank(CK.next); CK.next += rnd(gap[0], gap[1]); }
+  while (!LV.on && CK.next < cam + W + 80) { spawnClank(CK.next); CK.next += rnd(gap[0], gap[1]); }
   const rx = riderAt()[0];
   for (const c of CK.list) { c.t += dt;
     const near = Math.abs(rx - c.x); c.near = near < 70 ? 1 - near / 70 : 0;
@@ -789,14 +789,15 @@ function ckDie(c, dir) { c.dead = true; const { C, x0, y0, fy } = ckBox(c), T = 
   S.shake = Math.max(S.shake || 0, c.k === 'golem' || c.k === 'brute' ? 0.35 : 0.25); }
 /* a shot: walk the segment it moved this frame, 2 px at a time, and stop on the first solid clanker pixel or orb */
 const BOLTDMG = b => b.plasma ? 3 : b.blast ? 2 : b.pellet ? 0.6 : b.tracer ? 1 : b.vx * b.vx + b.vy * b.vy > 700 * 700 ? 1.5 : 1;
-function ckBolt(b, ox, oy) { if (!CK.list.length && !FIGHT.orbs.length) return false; const n = Math.max(1, Math.ceil(Math.hypot(b.x - ox, b.y - oy) / 2));
+function ckBolt(b, ox, oy) { if (lvBolt(b, ox, oy)) return true;   // v26.14: the level's TNT and boss
+  if (!CK.list.length && !FIGHT.orbs.length) return false; const n = Math.max(1, Math.ceil(Math.hypot(b.x - ox, b.y - oy) / 2));
   for (let i = 1; i <= n; i++) { const x = ox + (b.x - ox) * i / n, y = oy + (b.y - oy) * i / n;
     for (const o of FIGHT.orbs) if (!o.dead && Math.abs(o.x - x) < (o.big ? 5 : 4) && Math.abs(o.y - y) < (o.big ? 5 : 4)) { o.dead = true; orbPop(o); b.dead = true; return true; }
     for (const c of CK.list) if (!c.dead && ckSolid(c, x, y)) { b.dead = true; b.x = x; b.y = y; ckDamage(c, BOLTDMG(b), x, y, Math.sign(b.vx) || 1);
       boltBurst(b, b.plasma ? 10 : 4, b.plasma ? [RGB['!'], RGB['?'], RGB.c] : b.blast ? [RGB.l, RGB.c] : [RGB.y, RGB.o, RGB.w], 60, false); return true; } }
   return false; }
 /* the whip's crack, the saber's cut, the lightning and every blast, once each */
-function ckKit(K) {
+function ckKit(K) { lvKit(K);   // v26.14
   for (const p of K.pops) if (!p.hit) { p.hit = true; for (const c of ckNear(p.x, p.y, 10)) ckDamage(c, 2.5, p.x, p.y, Math.sign(c.x - riderAt()[0]) || 1); }
   for (const s of K.slashes) if (!s.hit) { s.hit = true; for (const c of ckNear(s.x, s.y, s.r + 6)) ckDamage(c, 3, s.x + s.r, s.y, 1); }
   for (const z of K.zaps) if (!z.hit) { z.hit = true; const got = new Set(), n = Math.ceil(Math.hypot(z.ex - z.x, z.ey - z.y) / 3);
@@ -807,7 +808,9 @@ function hurtRider(dmg, x, y) { if (HP.inv > 0 || B.mode === 'build') return; HP
  
   for (let i = 0; i < 8; i++) { const a = rnd(0, TAU); FIGHT.sparks.push({ x, y, vx: Math.cos(a) * rnd(30, 80), vy: Math.sin(a) * rnd(30, 80) - 20, age: 0, life: rnd(0.2, 0.45), c: i % 2 ? [242, 72, 86] : [255, 250, 236] }); }
   const ry = riderAt()[1] - 22; KY.pops.push({ msg: '-' + dmg + ' HP', dx: 0, y: ry, t: 0, col: [242, 72, 86] });
+  if (LV.on) LV.hits++;   // v26.14
   if (HP.hp > 0) return;
+  if (HP.lives <= 1 && lvLost()) return;
   HP.lives -= 1; HP.lifeFlash = 0.9;
   if (HP.lives > 0) { HP.hp = HP.max; HP.inv = 2; KY.pops.push({ msg: '-1 LIFE', dx: 0, y: ry - 10, t: 0, col: [255, 110, 110] }); return; }
   KY.pops.push({ msg: 'OUT OF LIVES', dx: 0, y: ry - 10, t: 0, col: [255, 110, 110] }); HP.lives = 3; HP.hp = 40; HP.inv = 2.5; FIGHT.orbs.length = 0; S.wait = 1.2; }
@@ -871,7 +874,7 @@ function pieceDrop(kind, part, st) { const k = kind + part + st; if (k in PDROP)
 const pieceCv = (kind, part, st, T, flip) => pupPaint(kind, 'part|' + part + '|' + st, () => pupPose(kind, { only: part, [part]: { a: st * 45 } }), T, flip);
 const bodyCv = (kind, st, T, flip) => { const A = CLANKART[kind]; return pupPaint(kind, 'all|' + st, () => pupPose(kind, { all: { a: st * 45, c: [A.w / 2, A.h / 2] } }), T, flip); };
 /* the kill: hit-stop, flash, kick, then the style */
-function ckKill(c, dir) { c.dying = 1; c.ddir = dir || 1; c.tel = 0; c.atk = 0; c.hurtA = 0; const big = c.k === 'golem' || c.k === 'brute'; sfx('ck_kill', { x: c.x, vol: big ? 1.3 : 1 });   // v26.11
+function ckKill(c, dir) { lvKill(c); c.dying = 1; c.ddir = dir || 1; c.tel = 0; c.atk = 0; c.hurtA = 0; const big = c.k === 'golem' || c.k === 'brute'; sfx('ck_kill', { x: c.x, vol: big ? 1.3 : 1 });   // v26.11
   S.hstop = big ? 0.09 : 0.07; S.kit.flash = Math.max(S.kit.flash, 0.12); S.shake = Math.max(S.shake || 0, big ? 0.3 : 0.2);
   if (PUPDEATH === 'gib') dieGib(c, 1); else if (PUPDEATH === 'launch') dieLaunch(c); }   // melt plays its overload cycle first (stepClankers), then dieBoom
 function dieOrigin(c) { const { x0, y0, fy } = ckBox(c); return { ox: x0 - PPAD, oy: y0 - PPAD, fy }; }
@@ -940,7 +943,7 @@ function draw() {
   if (E.place === 'snow') { const cxw = ((303 - cam) % PW + PW) % PW; if (cxw < W + 20) puffs(cxw, 110, 8, 0.35, -16, 34, rgb(tinted(R.SNOW[9])), 5); }
   const twf = tumbleFor(E.tod); for (const w of S.tw) bx.drawImage(twf[Math.floor(w.a * 8) % 2], Math.round(w.x - cam), Math.round(GROUND - 8 + w.y));
   gradeBack();   // v26: the colour grade, scenery only
-  drawSlugs(cam, T); drawClankers(cam, T);
+  drawSlugs(cam, T); drawClankers(cam, T); drawLevel(cam, T);   // v26.14
   const jy = jumpLift() + hoverLift(), hx = Math.round(S.x) - cam, hy = GROUND + 1 - FH - jy, fx = hx + F.dx;
   if (jy) { const w = Math.max(2, Math.round((onBoard() ? 15 : foot ? 7 : 20) * (1 - jy / 70))); bx.globalAlpha = 0.32 * (1 - jy / 60); bx.fillStyle = 'rgb(20,10,10)'; bx.fillRect((foot ? hx + 26 : hx + HO + 30) - w, GROUND, w * 2, 1); bx.globalAlpha = 1; }   // v23: his shadow stays on the ground
   S.tgt = rig ? [S.x + F.dx + RIGDEF[RD.rig].seat[0], hy + RIGDEF[RD.rig].seat[1] - 14] : foot ? [S.x + 26, hy + 73] : [S.x + 26, hy + 50];
@@ -977,7 +980,7 @@ function draw() {
   if (S.close) sx.drawImage(buf, vcx, H / 2 - 18 + sh / 2, W / 2, H / 2, 0, 0, W, H);
   else sx.drawImage(buf, 0, sh);
   postFx(sx, W, H, true);
-  drawAim(sx); drawMeters(sx);
+  drawAim(sx); drawMeters(sx); drawLevelHud(sx);
 }
 function drawWeather(T) {
   const veil = (c, a) => { bx.globalAlpha = a; bx.fillStyle = rgb(c); bx.fillRect(0, 0, W, H); };
@@ -2065,6 +2068,9 @@ function galGib(kind, i, T) { const B0 = pupBox(kind), GX = 14, GT = 30, B = { .
       if (y > floor) { y = floor; if (Math.abs(vy) > 60) { vy *= -0.4; vx *= 0.6; spin *= 0.6; } else { rest = 1; ang = Math.round(ang / (Math.PI / 4)) * Math.PI / 4; } } }
     const st = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8; c.drawImage(pieceCv(kind, nm, st, T, false), Math.round(x - PPAD - px), Math.round(y - PPAD - py)); }
   return cv; }
+/* v26.14: the villain. Breathe stands, the gaits stomp, Attack opens the furnace, Hit and Death stagger, Rear + fire works the gatling */
+function galBoiler() { const m = GAL.motion, F = m === 'breathe' ? ['idle', 'idle1'] : m === 'attack' ? ['idle', 'open', 'open1', 'open', 'open1', 'open', 'open1'] : m === 'hit' || m === 'death' ? ['idle', 'hurt', 'hurt', 'hurt'] : m === 'rearfire' ? ['gun0', 'gun1'] : ['walk0', 'walk1', 'walk2', 'walk3'];
+  return { n: F.length, fps: m === 'breathe' ? 1.6 : m === 'rearfire' ? 14 : m === 'hit' || m === 'death' ? 3 : 6, breath: 0, fixed: true, frame: i => galWith(null, T => boCv(F[i], T, true)) }; }
 function galDrone(kind) { return { n: 3, fps: 9, bob: 2, breath: 0, frame: i => galWith(null, T => droneCv(kind, i, {}, T, false, false)) }; }
 function galSlug(kind) { return { n: SLUG_N, fps: 5, breath: 0, frame: i => galWith(null, T => slugCv(kind, i, T, false, GAL.tod).cv) }; }
 function galKyber(kind) { const A = KYART[kind]; return { n: 1, fps: 1, bob: 2, breath: 0, pad: 10, frame: () => galWith(null, T => kyCv(kind, T, GAL.tod)),
@@ -2089,6 +2095,7 @@ function galDeal() {
   [0, 1].forEach(j => { const o = (j + off) % OUTFITS.length, w = j ? 'blast' : 'rev'; S0.push({ sec: 'Hover board', k: 3, title: 'Hover board', sub: OUTFITS[o][1] + ' · ' + WEAPONS[w], mk: () => galBoard(galLook(o, w), w, j) }); });   // v24
   OUTFITS.forEach(([, name, lk], i) => [0, 1].forEach(j => { const w = ws[(i * 2 + j + off) % WKEYS.length];
     S0.push({ sec: 'On foot', k: 3, title: name, sub: WEAPONS[w], mk: () => galFoot({ ...lk, gun: w }, w, i + j) }); }));
+  S0.push({ sec: 'Villain', k: 1, title: 'Big Boiler', sub: 'Cattle baron', mk: () => galBoiler() });   // v26.14
   for (const k in CLANKS) S0.push({ sec: 'Clankers', k: 2, title: CLANKS[k].name, sub: 'Rust and slime', mk: () => galClank(k) });
   for (const k in DRONES) S0.push({ sec: 'Drones', k: 2, title: DNAME[k] || k, sub: 'Hovers in place', mk: () => galDrone(k) });
   for (const k in SLUGS) S0.push({ sec: 'Bog slugs', k: 2, title: SLUGS[k].name || k, sub: 'Slime bog', mk: () => galSlug(k) });
@@ -2181,7 +2188,7 @@ ICON.save = ['.....##.....', '.....##.....', '.....##.....', '.....##.....', '.#
 const GREC = { scale: 8, bg: 'auto', rec: null, at: null };
 const GBG = [['auto', 'Clear, video on card'], ['clear', 'Clear'], ['card', 'Card colour'], ['green', 'Green screen']];
 const GCARDBG = { day: 'rgb(62,107,128)', sundown: 'rgb(122,74,58)', dusk: 'rgb(58,44,74)', night: 'rgb(18,22,38)' };   // the same colours as .gcard in styles.css
-const GMOTSEC = new Set(['Riders', 'Rigs', 'Hover board', 'On foot', 'Clankers']);   // v26.9: the board too   // v26.7: clankers too   // the cards that follow the Motion pick; the rest keep their own idle
+const GMOTSEC = new Set(['Villain', 'Riders', 'Rigs', 'Hover board', 'On foot', 'Clankers']);   // v26.9: the board too   // v26.7: clankers too   // the cards that follow the Motion pick; the rest keep their own idle
 const recSlug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const recMot = d => d.holo ? 'tilt' : GMOTSEC.has(d.sec) ? GAL.motion : 'idle';
 const recName = (d, tag, ext) => ['clankslinger', recSlug(d.title), recMot(d), GAL.tod, tag].filter(Boolean).join('-') + '.' + ext;
@@ -2256,7 +2263,7 @@ const PZ = [['pz-resume', 'play', 'Resume', 'Esc'], ['pz-restart', 'restart', 'R
 document.body.insertAdjacentHTML('beforeend', `<div id="pausem" role="dialog" aria-modal="true" aria-labelledby="pz-h" hidden><div class="pz-card"><h2 id="pz-h" class="px">Paused</h2><p id="pz-sub"></p><div class="pz-list">${PZ.map(([id, ic, l, k]) => `<button type="button" id="${id}"${id === 'pz-resume' ? ' class="pz-main"' : ''}>${icon(ic)}<span>${l}</span>${k ? `<kbd>${k}</kbd>` : ''}</button>`).join('')}</div></div></div>`);
 let pzBack = false;   // settings were opened from the pause menu, so closing them comes back to it
 function pzShown() { const m = document.getElementById('pausem'); return !!m && !m.hidden; }
-function pzOpen() { if (UI !== 'game' || pzShown() || GAL.open) return; if (document.body.classList.contains('menu')) return;
+function pzOpen() { if (UI !== 'game' || pzShown() || lvShown() || GAL.open) return; if (document.body.classList.contains('menu')) return;
   S.playing = false; syncPlay(); document.body.classList.add('paused'); $('pausem').hidden = false; sfx('ui_pause');
   const pl = ENV.place.opts.find(o => o[0] === E.place);
   $('pz-sub').textContent = (B.mode === 'build' ? ['Wardrobe', WEAPONS[LK.gun]] : [pl ? pl[1] : '', onBoard() ? 'Hover board, ' + gaitName(RD.gait).toLowerCase() : onFoot() ? 'On foot, ' + gaitName(RD.gait).toLowerCase() : gaitName(RD.gait) + ' on horseback', WEAPONS[RD.wpn]]).filter(Boolean).join(' · ');
@@ -2264,7 +2271,7 @@ function pzOpen() { if (UI !== 'game' || pzShown() || GAL.open) return; if (docu
 function pzClose(play) { if (!pzShown()) return; $('pausem').hidden = true; document.body.classList.remove('paused'); if (play) { S.playing = true; syncPlay(); $('h-pause').focus(); } }
 const pzTo = fn => () => { pzClose(false); fn(); };
 $('pz-resume').onclick = () => pzClose(true);
-$('pz-restart').onclick = () => { if (B.mode === 'build') { B.t = 0; B.fire = null; } else reset(); pzClose(true); };
+$('pz-restart').onclick = () => { if (B.mode === 'build') { B.t = 0; B.fire = null; } else if (LV.on) lvStart(); else reset(); pzClose(true); };   // v26.14
 const pzMenu = tab => () => { pzClose(false); pzBack = true; openMenu(tab); $('resume').lastChild.textContent = 'Back'; };
 $('pz-settings').onclick = pzMenu(); $('pz-keys').onclick = pzMenu('t-keys'); $('pz-notes').onclick = pzMenu('t-notes');
 $('pz-ward').onclick = pzTo(() => { $('h-build').click(); S.playing = true; syncPlay(); });
@@ -2286,7 +2293,7 @@ document.body.insertAdjacentHTML('beforeend', `<div id="titlem" role="dialog" ar
 function tlShown() { const m = document.getElementById('titlem'); return !!m && !m.hidden; }
 function tlFit() { const lg = $('tl-logo'); if (!lg) return; const vw = innerWidth - 32, vh = innerHeight - (innerWidth < 560 ? 210 : 150);   // the logo grows in whole screen pixels so it stays crisp
   const r = devicePixelRatio || 1, k = Math.max(1, Math.floor(Math.min(vw / TL_W, vh / TL_H) * r)) / r; lg.style.width = TL_W * k + 'px'; lg.style.height = TL_H * k + 'px'; }
-function tlOpen() { if (UI !== 'game') return; pzClose(false); if (GAL.open) galClose(); if (document.body.classList.contains('menu')) { pzBack = false; closeMenu(); }
+function tlOpen() { if (UI !== 'game') return; lvQuit(); pzClose(false); if (GAL.open) galClose(); if (document.body.classList.contains('menu')) { pzBack = false; closeMenu(); }
   const m = $('titlem'), lg = $('tl-logo'); tlFit(); m.hidden = false; document.body.classList.add('title'); lg.classList.remove('in'); void lg.offsetWidth; lg.classList.add('in');
   if (B.mode !== 'build') { S.playing = true; syncPlay(); } $('tl-ride').focus({ preventScroll: true }); }
 function tlClose() { if (!tlShown()) return; $('titlem').hidden = true; document.body.classList.remove('title'); }
@@ -2354,7 +2361,8 @@ $('hud').querySelector('.hud-tr').insertAdjacentHTML('afterbegin', rb(['h-mode',
 $('tl-ride').insertAdjacentHTML('afterend', `<button type="button" id="tl-demo">${icon('grid')}<span>Demo</span></button>`);
 $('tl-ride').querySelector('span').textContent = 'Play';
 $('pz-keys').insertAdjacentHTML('afterend', `<button type="button" id="pz-mode">${icon('grid')}<span>Demo mode</span></button>`);
-function setPlay(on, quiet) { PLAY.on = !!on && UI === 'game'; document.body.classList.toggle('play', PLAY.on); try { localStorage.setItem('saddle-play', PLAY.on ? '1' : '0'); } catch (e) {}
+function setPlay(on, quiet) { if (!on) lvQuit();   // v26.14: the level is for game mode
+  PLAY.on = !!on && UI === 'game'; document.body.classList.toggle('play', PLAY.on); try { localStorage.setItem('saddle-play', PLAY.on ? '1' : '0'); } catch (e) {}
   PLAY.held.clear(); PLAY.mouse = PLAY.touch = false; if (PLAY.dirAim) { AIM.pt = null; PLAY.dirAim = false; }
   $('pz-mode').innerHTML = icon(PLAY.on ? 'grid' : 'joy') + `<span>${PLAY.on ? 'Demo mode' : 'Game mode'}</span>`;
   for (const id of ['pz-ward', 'pz-gal', 'pz-notes']) $(id).hidden = PLAY.on;
@@ -2364,7 +2372,7 @@ function playHint() { const h = $('ghint'); h.classList.add('on'); clearTimeout(
 $('h-mode').onclick = () => { setPlay(true); if (document.activeElement) document.activeElement.blur(); };
 $('pz-mode').onclick = () => { const on = !PLAY.on; pzClose(true); setPlay(on); if (document.activeElement) document.activeElement.blur(); };
 $('tl-demo').onclick = e => { e.stopPropagation(); tlClose(); if (B.mode === 'build') setMode('ride'); reset(); setPlay(false); S.playing = true; syncPlay(); $('h-mode').focus({ preventScroll: true }); };
-{ const r0 = tlRide; tlRide = function () { r0(); setPlay(true, true); if (document.activeElement) document.activeElement.blur(); PLAY.fresh = true; setTimeout(() => { PLAY.fresh = false; }, 0); }; }   // the Enter that started the ride doesn't also fire
+{ const r0 = tlRide; tlRide = function () { r0(); setPlay(true, true); lvStart(); if (document.activeElement) document.activeElement.blur(); PLAY.fresh = true; setTimeout(() => { PLAY.fresh = false; }, 0); }; }   // the Enter that started the ride doesn't also fire
 $('tl-ride').onclick = e => { e.stopPropagation(); tlRide(); };
 { const s0 = syncHud; syncHud = function () { s0(); if (UI !== 'game') return; const p = PLAY.on;
     if (p) { $('h-fire').querySelector('span').textContent = 'Fire'; $('h-swap').hidden = false; } } }
