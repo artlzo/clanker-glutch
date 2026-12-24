@@ -2017,13 +2017,18 @@ function galWith(look, fn) { const tod = E.tod, pl = E.place; E.tod = GAL.tod; i
 const galLook = (i, gun) => ({ ...OUTFITS[i % OUTFITS.length][2], gun });
 const WKEYS = Object.keys(WEAPONS), RKEYS = Object.keys(RIGS).filter(k => k !== 'saddle'), CKEYS = Object.keys(COATS);
 /* v26.9: rear up and fire three times. The horse rears, he fires three shots at the top of it; guns that fire bullets only. Swung weapons and the lightning rod rear and strike with their own move */
-const GBULLET = new Set(['rev', 'lever', 'shot', 'blast']), GRF = { n: 36, fps: 15, at: 0.3 };
+const GBULLET = new Set(['rev', 'lever', 'shot', 'blast']), GRF = { n: 36, fps: 15, at: 0.3, aim: 84 };   // v26.12: he fires up into the sky while the horse rears
 function galRearFire(look, coat, wpn) { const p0 = { ...basePose({ gait: 'walk', coat }), look, wpn, rig: 'saddle', hands: 'gun' };
-  return { n: GRF.n, fps: GRF.fps, breath: 0, frame: i => galWith(look, T => { const t = i / GRF.fps, sv = [S.fire, S.rear, PS.hands, FIRE[wpn] && FIRE[wpn].shots]; let F;
-    try { PS.hands = 'gun'; S.rear = t < REAR_END ? { t, landed: false } : null; const ft = t - GRF.at; S.fire = ft >= 0 && ft < FIRE[wpn].end ? { t: ft, n: 0, wpn } : null;
+  return { n: GRF.n, fps: GRF.fps, breath: 0, frame: i => galWith(look, T => { const t = i / GRF.fps, sv = [S.fire, S.rear, PS.hands, FIRE[wpn] && FIRE[wpn].shots, PS.aim]; let F;
+    try { PS.hands = 'gun'; PS.aim = GRF.aim; S.rear = t < REAR_END ? { t, landed: false } : null; const ft = t - GRF.at; S.fire = ft >= 0 && ft < FIRE[wpn].end ? { t: ft, n: 0, wpn } : null;
       if (GBULLET.has(wpn)) FIRE[wpn].shots = [0.28, 0.6, 0.92];   // three shots, whatever the gun's own count
-      F = frameCanvas(actPose({ ...p0 }), 0, T); } finally { S.fire = sv[0]; S.rear = sv[1]; PS.hands = sv[2]; if (FIRE[wpn]) FIRE[wpn].shots = sv[3]; }
-    return F.cv; }) }; }
+      const P = actPose({ ...p0 }); if (P.aim > 90) P.aim = 90; F = frameCanvas(P, 0, T); } finally { S.fire = sv[0]; S.rear = sv[1]; PS.hands = sv[2]; PS.aim = sv[4]; if (FIRE[wpn]) FIRE[wpn].shots = sv[3]; }   // v26.12: the kick never tips him past straight up
+    return F.cv; }), rf: galRfCues(wpn), gun: GBULLET.has(wpn) }; }
+/* v26.12: the rear + fire card's sounds: the whinny, three shots, the landing. They follow the card you point at, or else the first gun on screen */
+function galRfCues(wpn) { const sh = GBULLET.has(wpn) ? [0.28, 0.6, 0.92] : FIRE[wpn] ? FIRE[wpn].shots : [], id = wpn === 'blade' ? 'saber' : wpn === 'nade' ? 'nade_throw' : wpn === 'whip' ? 'whip_crack' : 'shot_' + wpn;
+  return [[0.02, 'rear'], ...sh.map(x => [GRF.at + x, id]), [REAR_END - 0.35, 'land']]; }
+function galRfSound(C, fi) { const lf = C.lf; C.lf = fi; if (lf == null || lf === fi) return; const H = GAL.hot != null && GAL.cards.find(D => D.i === GAL.hot && D.m && D.m.rf), hot = H ? H.i : (L => Math.min(...(L.some(D => D.m.gun) ? L.filter(D => D.m.gun) : L).map(D => D.i)))(GAL.cards.filter(D => D.m && D.m.rf && GAL.vis.has(D.i)));
+  if (C.i !== hot) return; const a = lf / GRF.fps, b = fi / GRF.fps; for (const [t, id] of C.m.rf) if (b >= a ? t > a && t <= b : t > a || t <= b) sfx(id); }
 function galRider(look, coat, wpn, rig) {
   if (GAL.motion === 'rearfire' && (!rig || rig === 'saddle')) return galRearFire(look, coat, wpn);
   const gait = galMot() === 'breathe' ? 'walk' : galMot(), G = GAITS[gait], n = galMot() === 'breathe' ? 1 : G.N;
@@ -2104,6 +2109,7 @@ function galBuild() {
     <fieldset class="ggrp"><legend>Find</legend><label class="gf"><span>Jump to</span><select id="g-sec"></select></label><button type="button" class="gbtn go" id="g-shuf">${icon('dice')}<span>Shuffle</span></button></fieldset>
     <fieldset class="ggrp"><legend>Save</legend><label class="gf"><span>Save size</span><select id="g-scale">${[4, 8, 12, 16].map(n => `<option value="${n}"${n === GREC.scale ? ' selected' : ''}>${n}×</option>`).join('')}</select></label>
     <label class="gf"><span>Backdrop</span><select id="g-bg">${GBG.map(([v, n]) => `<option value="${v}">${n}</option>`).join('')}</select></label>
+    <label class="gf gcol"><span>Colour</span><input type="color" id="g-col" value="${GREC.col}" aria-label="Backdrop colour for saved pictures and videos"></label>
 </fieldset></div></div><div id="g-body" class="gbody"></div>${recMenuHtml()}</div>`);
     g = $('gallery'); if (!g) return null;
     $('g-tod').onchange = e => { GAL.tod = e.target.value; g.dataset.tod = GAL.tod; galFill(false); }; $('g-mot').onchange = e => { GAL.motion = e.target.value; galFill(false); };
@@ -2142,6 +2148,7 @@ function galSquare(narrow) { const by = {}; for (const C of GAL.cards) if (!C.ho
     const grid = L[0].cv.parentNode && L[0].cv.parentNode.parentNode; if (grid && grid.style) grid.style.setProperty('--tile', S * k + 'px'); } }
 function galCard(C) { if (C.holo) return galHoloDraw(C); const { m, c, cv } = C, k = C.ph, n = m.n, fi = n > 1 ? Math.floor(GAL.t * m.fps + k * 3) % n : 0;
   let F = C.f[fi]; if (!F) F = C.f[fi] = m.frame(fi);
+  if (m.rf) { galRfSound(C, fi); if (!C.hk && cv.addEventListener) { C.hk = 1; cv.addEventListener('pointerenter', () => { GAL.hot = C.i; }); cv.addEventListener('pointerleave', () => { if (GAL.hot === C.i) GAL.hot = null; }); } }   // v26.12
   c.clearRect(0, 0, cv.width, cv.height);
   /* v26.9.1: plant every frame. A walk or gallop frame whose lowest pixel sits higher than frame 0's used to hang above the line; now each frame's own lowest pixel stands on it. Things that fly (bob) keep their hover */
   const ft = C.ft || (C.ft = []), foot = m.bob || m.fixed ? C.bb.foot : ft[fi] != null ? ft[fi] : (ft[fi] = galBB(F).foot);
@@ -2177,15 +2184,16 @@ function galSheet(cols, k) { const was = GAL.open; GAL.t = 0.4; const deck = gal
 /* ---- v26.5: Save from the gallery. Every card saves a crisp PNG of this frame, a sprite sheet of one motion cycle with a JSON, or a video clip.
    Each art pixel becomes a whole block of screen pixels (Save size), nearest neighbour, never smoothed. Light and Motion come from the gallery's own picks ---- */
 ICON.save = ['.....##.....', '.....##.....', '.....##.....', '.....##.....', '.##..##..##.', '..##.##.##..', '...######...', '....####....', '.....##.....', '#..........#', '#..........#', '############'];
-const GREC = { scale: 8, bg: 'auto', rec: null, at: null };
-const GBG = [['auto', 'Clear, video on card'], ['clear', 'Clear'], ['card', 'Card colour'], ['green', 'Green screen']];
+const GREC = { scale: 8, bg: 'auto', rec: null, at: null, col: '#1dafba' };   // v26.13: col, the picked backdrop colour
+try { const c = localStorage.getItem('gal-bgcol'); if (/^#[0-9a-f]{6}$/i.test(c || '')) GREC.col = c; } catch (e) {}
+const GBG = [['auto', 'Clear, video on card'], ['clear', 'Clear'], ['card', 'Card colour'], ['green', 'Green screen'], ['pick', 'Your colour']];   // v26.13: a colour picker
 const GCARDBG = { day: 'rgb(62,107,128)', sundown: 'rgb(122,74,58)', dusk: 'rgb(58,44,74)', night: 'rgb(18,22,38)' };   // the same colours as .gcard in styles.css
 const GMOTSEC = new Set(['Riders', 'Rigs', 'Hover board', 'On foot', 'Clankers']);   // v26.9: the board too   // v26.7: clankers too   // the cards that follow the Motion pick; the rest keep their own idle
 const recSlug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const recMot = d => d.holo ? 'tilt' : GMOTSEC.has(d.sec) ? GAL.motion : 'idle';
 const recName = (d, tag, ext) => ['clankslinger', recSlug(d.title), recMot(d), GAL.tod, tag].filter(Boolean).join('-') + '.' + ext;
 function recBg(video, mp4) { const b = GREC.bg === 'auto' ? (video ? 'card' : 'clear') : GREC.bg;
-  return b === 'green' ? 'rgb(0,255,0)' : b === 'card' || (b === 'clear' && mp4) ? GCARDBG[GAL.tod] || GCARDBG.day : null; }   // MP4 has no alpha, so clear falls back to the card
+  return b === 'pick' ? GREC.col : b === 'green' ? 'rgb(0,255,0)' : b === 'card' || (b === 'clear' && mp4) ? GCARDBG[GAL.tod] || GCARDBG.day : null; }   // MP4 has no alpha, so clear falls back to the card
 function recMime(mp4) { if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported || !HTMLCanvasElement.prototype.captureStream) return '';
   return (mp4 ? ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1', 'video/mp4'] : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(t => MediaRecorder.isTypeSupported(t)) || ''; }
 function recCanvas(w, h, bg) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
@@ -2238,7 +2246,8 @@ function recOpen(btn) { const p = $('g-rec'); if (!p) return; if (!p.hidden && G
   p.style.left = Math.max(8, Math.min(W - pw - 8, r.left + r.width / 2 - pw / 2)) + 'px'; p.style.top = (r.bottom + ph + 8 > H ? Math.max(8, r.top - ph - 6) : r.bottom + 6) + 'px';
   const f = p.querySelector('button:not(:disabled)'); if (f) f.focus(); }
 function recWire() { const p = $('g-rec'), body = $('g-body');
-  $('g-scale').onchange = e => { GREC.scale = +e.target.value || 8; }; $('g-bg').onchange = e => { GREC.bg = e.target.value; };
+  $('g-scale').onchange = e => { GREC.scale = +e.target.value || 8; }; $('g-bg').onchange = e => { GREC.bg = e.target.value; if (GREC.bg === 'pick' && $('g-col').showPicker) try { $('g-col').showPicker(); } catch (x) {} };
+  $('g-col').oninput = e => { GREC.col = e.target.value; GREC.bg = 'pick'; $('g-bg').value = 'pick'; try { localStorage.setItem('gal-bgcol', GREC.col); } catch (x) {} };   // v26.13: picking a colour switches the backdrop to it
   body.addEventListener('click', e => { const b = e.target.closest && e.target.closest('.gsave'); if (b) { e.stopPropagation(); recOpen(b); } });
   body.addEventListener('scroll', () => recShut(false), { passive: true });
   $('gallery').addEventListener('pointerdown', e => { if (!p.hidden && !e.target.closest('.grec,.gsave')) recShut(false); });
