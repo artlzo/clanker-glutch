@@ -467,3 +467,4 @@ body.play #ghint{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px
 #le-tally div{display:flex;justify-content:space-between;gap:16px;padding:7px 4px;border-bottom:2px solid var(--line)}
 #le-tally dt{color:var(--mute)}
 #le-tally dd{margin:0;font-variant-numeric:tabular-nums}
+@media (max-height:560px){#lvend .pz-card{width:min(560px,100%);padding:12px 16px}#lvend h2{font-size:24px}#lvend p{margin-bottom:6px}#le-tally{display:grid;grid-template-columns:1fr 1fr;column-gap:24px;margin-bottom:10px;font-size:15px}#le-tally div{padding:4px 2px}#lvend .pz-list{flex-direction:row}#lvend .pz-list button{flex:1;margin:0}}
