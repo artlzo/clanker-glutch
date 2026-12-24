@@ -773,7 +773,8 @@ function ckSolid(c, wx, y) { const { C, x0, y0 } = ckBox(c), lx = Math.floor(wx 
   return CLANKART[c.k].ix[ly * C.w + (c.face < 0 ? C.w - 1 - lx : lx)] >= 0; }
 function ckNear(wx, y, r) { const out = []; for (const c of CK.list) { if (c.dead) continue; const { C, x0, y0 } = ckBox(c), dx = Math.max(x0 + 6 - wx, 0, wx - (x0 + C.w - 6)), dy = Math.max(y0 + 4 - y, 0, y - (y0 + C.h)); if (dx * dx + dy * dy <= r * r) out.push(c); } return out; }
 function ckDamage(c, dmg, hx, hy, dir) { if (c.dead || c.dying) return; c.hp -= dmg; if (c.hp > 0) sfx('ck_hit', { x: hx });   // v26.11
-  c.hit = 0.16; if (!(c.tel > 0) && !(c.atk > 0)) c.hurtA = pupFrames(c.k, 'hit').dur;   // v26.7: the flinch cycle, unless he is mid-swing c.kx = Math.max(-4, Math.min(4, c.kx + (dir || 1) * Math.min(3, 1 + dmg))); c.cd = Math.min(c.cd, 0.5);
+  c.hit = 0.16; if (!(c.tel > 0) && !(c.atk > 0)) c.hurtA = pupFrames(c.k, 'hit').dur;   // v26.7: the flinch cycle, unless he is mid-swing
+  c.kx = Math.max(-4, Math.min(4, c.kx + (dir || 1) * Math.min(3, 1 + dmg))); c.cd = Math.min(c.cd, 0.5);
   for (let i = 0; i < 4 + Math.min(8, dmg * 2); i++) { const a = rnd(-Math.PI, 0) - (dir < 0 ? 0 : 0); FIGHT.sparks.push({ x: hx, y: hy, vx: Math.cos(a) * rnd(30, 90) + (dir || 1) * 30, vy: Math.sin(a) * rnd(30, 90), age: 0, life: rnd(0.15, 0.4), c: i % 3 ? RGB.y : RGB.w }); }
   if (c.hp <= 0) ckKill(c, dir || 1); }   // v26.8: the kill (deaths section)
 /* blown apart: the sprite is cut into 4x4 pieces that fly off, bounce on the trail and fade; a fireball, smoke and a shake */

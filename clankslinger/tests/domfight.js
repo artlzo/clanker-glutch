@@ -28,6 +28,7 @@ setTimeout(async () => {
   const y = Math.round(box[1] + box[3] * 0.55); fire(y);
   let c = J('{ hp: __c.hp, hit: __c.hit, kx: __c.kx, dead: !!__c.dead, bolts: S.bolts.length }'); console.log('after 1 shot', JSON.stringify(c));
   if (!(c.hp < 3)) errs.push('bullet should hurt the hound'); if (c.bolts) errs.push('bullet should stop on the hound');
+  if (!(c.kx > 0)) errs.push('a hit should knock the hound back');   // v26.14
   fire(y); fire(y); ev("for (let i = 0; i < 50; i++) step(1 / 60); 'ok'");   // v26.7: he plays his death cycle before he blows apart
   c = J('{ hp: __c.hp, dead: !!__c.dead, scrap: FIGHT.scrap.length, booms: S.kit.booms.length, left: CK.list.includes(__c) }'); console.log('after 3 shots', JSON.stringify(c));
   if (!c.dead || !c.booms || c.left || !J('DIE.bits.length')) errs.push('three bullets should gib a hound');   // v26.8: he comes apart at the joints
