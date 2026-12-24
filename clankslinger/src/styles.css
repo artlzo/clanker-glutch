@@ -456,6 +456,8 @@ body.play #ghint{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 16px
 .sb-takes{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}.sb-takes button{min-width:22px;height:22px;font-size:11px;background:var(--panel);color:var(--ink);border-color:var(--line)}
 #sndb button:focus-visible,#sndb input:focus-visible,#sndb select:focus-visible{outline:3px solid var(--teal);outline-offset:1px}
 @media (max-width:900px){.sb-body{grid-template-columns:1fr;overflow:auto}.sb-col{overflow:visible}.sb-ev,.sb-lib{border:0;border-top:2px solid var(--line)}.sb-ev{order:2}.sb-lib{order:3}}
+/* v26.13: the backdrop colour picker, a square swatch */
+.ghead .gcol input{width:42px;height:42px;box-sizing:border-box;padding:2px;border:2px solid var(--line);border-radius:0;background:var(--panel);cursor:pointer}.ghead .gcol input::-webkit-color-swatch-wrapper{padding:0}.ghead .gcol input::-webkit-color-swatch{border:0;border-radius:0}
 /* v26.14: the end screen of a level */
 #lvend{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:12px;background:rgba(13,7,9,.6);font-family:"Pixelify Sans",ui-monospace,monospace}
 #lvend[hidden]{display:none}
