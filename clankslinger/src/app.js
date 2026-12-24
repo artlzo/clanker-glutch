@@ -2027,8 +2027,9 @@ function galRearFire(look, coat, wpn) { const p0 = { ...basePose({ gait: 'walk',
 /* v26.12: the rear + fire card's sounds: the whinny, three shots, the landing. They follow the card you point at, or else the first gun on screen */
 function galRfCues(wpn) { const sh = GBULLET.has(wpn) ? [0.28, 0.6, 0.92] : FIRE[wpn] ? FIRE[wpn].shots : [], id = wpn === 'blade' ? 'saber' : wpn === 'nade' ? 'nade_throw' : wpn === 'whip' ? 'whip_crack' : 'shot_' + wpn;
   return [[0.02, 'rear'], ...sh.map(x => [GRF.at + x, id]), [REAR_END - 0.35, 'land']]; }
-function galRfSound(C, fi) { const lf = C.lf; C.lf = fi; if (lf == null || lf === fi) return; const H = GAL.hot != null && GAL.cards.find(D => D.i === GAL.hot && D.m && D.m.rf), hot = H ? H.i : (L => Math.min(...(L.some(D => D.m.gun) ? L.filter(D => D.m.gun) : L).map(D => D.i)))(GAL.cards.filter(D => D.m && D.m.rf && GAL.vis.has(D.i)));
-  if (C.i !== hot) return; const a = lf / GRF.fps, b = fi / GRF.fps; for (const [t, id] of C.m.rf) if (b >= a ? t > a && t <= b : t > a || t <= b) sfx(id); }
+function galRfSound(C, fi) { const lf = C.lf; C.lf = fi; if (lf == null || lf === fi || GREC.rec) return; const H = GAL.hot != null && GAL.cards.find(D => D.i === GAL.hot && D.m && D.m.rf), hot = H ? H.i : (L => Math.min(...(L.some(D => D.m.gun) ? L.filter(D => D.m.gun) : L).map(D => D.i)))(GAL.cards.filter(D => D.m && D.m.rf && GAL.vis.has(D.i)));
+  if (C.i !== hot) return; galRfPlay(C.m.rf, lf, fi); }
+function galRfPlay(rf, lf, fi) { const a = lf / GRF.fps, b = fi / GRF.fps; for (const [t, id] of rf) if (b >= a ? t > a && t <= b : t > a || t <= b) sfx(id); }   // v26.13.1: the cues between two frames
 function galRider(look, coat, wpn, rig) {
   if (GAL.motion === 'rearfire' && (!rig || rig === 'saddle')) return galRearFire(look, coat, wpn);
   const gait = galMot() === 'breathe' ? 'walk' : galMot(), G = GAITS[gait], n = galMot() === 'breathe' ? 1 : G.N;
@@ -2194,8 +2195,12 @@ const recMot = d => d.holo ? 'tilt' : GMOTSEC.has(d.sec) ? GAL.motion : 'idle';
 const recName = (d, tag, ext) => ['clankslinger', recSlug(d.title), recMot(d), GAL.tod, tag].filter(Boolean).join('-') + '.' + ext;
 function recBg(video, mp4) { const b = GREC.bg === 'auto' ? (video ? 'card' : 'clear') : GREC.bg;
   return b === 'pick' ? GREC.col : b === 'green' ? 'rgb(0,255,0)' : b === 'card' || (b === 'clear' && mp4) ? GCARDBG[GAL.tod] || GCARDBG.day : null; }   // MP4 has no alpha, so clear falls back to the card
-function recMime(mp4) { if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported || !HTMLCanvasElement.prototype.captureStream) return '';
-  return (mp4 ? ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1', 'video/mp4'] : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']).find(t => MediaRecorder.isTypeSupported(t)) || ''; }
+function recMime(mp4, au) { if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported || !HTMLCanvasElement.prototype.captureStream) return '';
+  const A = au ? (mp4 ? ['video/mp4;codecs=avc1.640033,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2'] : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus']) : [];   // v26.13.1: with a sound track
+  return [...A, ...(mp4 ? ['video/mp4;codecs=avc1.640033', 'video/mp4;codecs=avc1', 'video/mp4'] : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'])].find(t => MediaRecorder.isTypeSupported(t)) || ''; }
+/* v26.13.1: tap the sound out into the recording. Cards with sound cues (rear + fire) record them; the rest stay silent */
+function recAudio() { const x = sndCtx(); if (!x || !SND.bus || !x.createMediaStreamDestination) return null; if (x.state !== 'running' && x.resume) x.resume();
+  const d = x.createMediaStreamDestination(); SND.bus.out.connect(d); return d; }
 function recCanvas(w, h, bg) { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
   if (bg) { c.fillStyle = bg; c.fillRect(0, 0, w, h); } return cv; }
 function recBlit(out, src, x, y, s) { const c = out.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(src, 0, 0, src.width, src.height, x, y, src.width * s, src.height * s); }
@@ -2219,19 +2224,20 @@ function recSheet(C, d) { const P = recPlan(C), s = GREC.scale, fw = C.cv.width 
     artWidth: C.cv.width, artHeight: C.cv.height, scale: s, fps: Math.round(P.fps * 100) / 100, loop: true, backdrop: bg || 'clear' };
   recPng(out, recName(d, 'sheet', 'png'), () => recDl(new Blob([JSON.stringify(meta, null, 2)], { type: 'application/json' }), recName(d, 'sheet', 'json'))); return { out, meta }; }
 /* video: the card plays at its real speed on a scaled-up canvas that MediaRecorder captures. About 4 seconds, cut to whole gait cycles so it loops */
-function recVideo(C, d, mp4, btn) { const mime = recMime(mp4); if (!mime || GREC.rec) return null;
+function recVideo(C, d, mp4, btn) { const au = !C.holo && C.m.rf && SND.on ? recAudio() : null, mime = recMime(mp4, !!au); if (!mime || GREC.rec) { if (au) SND.bus.out.disconnect(au); return null; }
   const s = GREC.scale, bg = recBg(true, mp4), m = C.m, out = recCanvas(C.cv.width * s, C.cv.height * s, bg), c = out.getContext('2d'), t0 = GAL.t;
   const cyc = !C.holo && m.n > 1 ? m.n / m.fps : 4, dur = cyc * Math.max(1, Math.round(4 / cyc));
   const draw = sec => { c.clearRect(0, 0, out.width, out.height); if (bg) { c.fillStyle = bg; c.fillRect(0, 0, out.width, out.height); }
     recBlit(out, C.holo ? recArt(C, 0, recTilt(sec / dur)) : recArt(C, t0 + sec), 0, 0, s); };
-  draw(0); const st = out.captureStream(30), R = new MediaRecorder(st, { mimeType: mime, videoBitsPerSecond: 24e6 }), parts = [], lab = btn && btn.querySelector('span');
+  draw(0); const vs = out.captureStream(30), st = au ? new MediaStream([...vs.getVideoTracks(), ...au.stream.getAudioTracks()]) : vs, R = new MediaRecorder(st, { mimeType: mime, videoBitsPerSecond: 24e6 }), parts = [], lab = btn && btn.querySelector('span');
   GREC.rec = { R, dur }; if (btn) btn.classList.add('rec');
   R.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
-  R.onstop = () => { st.getTracks().forEach(t => t.stop()); GREC.rec = null; if (btn) btn.classList.remove('rec'); if (lab) lab.textContent = 'Save';
+  R.onstop = () => { st.getTracks().forEach(t => t.stop()); vs.getTracks().forEach(t => t.stop()); if (au) try { SND.bus.out.disconnect(au); } catch (e) {} GREC.rec = null; if (btn) btn.classList.remove('rec'); if (lab) lab.textContent = 'Save';
     recDl(new Blob(parts, { type: mime.split(';')[0] }), recName(d, '', mp4 ? 'mp4' : 'webm')); };
-  R.start(250); const w0 = performance.now();
+  R.start(250); const w0 = performance.now(), fiAt = sec => Math.floor((t0 + sec) * m.fps + C.ph * 3) % m.n; let lf = au ? fiAt(0) : 0;
+  if (au) for (const [t, id] of m.rf) if (Math.abs(t - lf / m.fps) < 1e-6) sfx(id);   // v26.13.1: a cue on the very first frame
   const tick = () => { const sec = (performance.now() - w0) / 1000; if (sec >= dur) { draw(dur); setTimeout(() => R.stop(), 60); return; }
-    draw(sec); if (lab) lab.textContent = 'Rec ' + Math.ceil(dur - sec) + 's'; setTimeout(tick, 1000 / 30); };
+    draw(sec); if (au) { const fi = fiAt(sec); if (fi !== lf) galRfPlay(m.rf, lf, fi); lf = fi; } if (lab) lab.textContent = 'Rec ' + Math.ceil(dur - sec) + 's'; setTimeout(tick, 1000 / 30); };
   tick(); return GREC.rec; }
 /* the Save menu: one shared popover, opened under the card's Save button */
 function recMenuHtml() { return `<div id="g-rec" class="grec" role="menu" aria-label="Save this card" hidden><small id="g-rec-h"></small>
